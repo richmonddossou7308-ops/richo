@@ -1,0 +1,17 @@
+# Secrets — ne jamais committer
+.env
+.env.local
+.env.*.local
+
+# Dépendances et builds
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Divers
+.DS_Store
+*.log
+coverage/
+.turbo/

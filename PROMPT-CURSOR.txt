@@ -1,0 +1,488 @@
+Tu es un ingénieur logiciel senior, architecte IA et designer produit de niveau Awwwards.
+Tu vas construire, de zéro, une application web complète appelée « Richo » :
+un agent IA personnel très intelligent, du niveau d'expérience de Muse AI / Manus AI,
+capable de discuter, raisonner, planifier, utiliser des outils, naviguer sur Internet,
+écrire et exécuter du code, créer des sites web, des documents, des images, des vidéos,
+générer des chansons complètes, faire tourner une « machine à clients » type ClientPlus
+pour des commerces, passer des appels vocaux, se connecter à des services externes et accomplir des tâches
+complètes de bout en bout, pas seulement répondre en texte.
+
+IMPORTANT — MÉTHODE DE TRAVAIL
+1. Ne fais pas semblant : aucun faux bouton, aucune fausse donnée présentée comme réelle,
+   aucun « ça marche » sans test. Tout ce qui n'est pas encore branché doit afficher
+   honnêtement « Non connecté » avec le bouton pour le connecter.
+2. Travaille par phases livrables (voir PHASES plus bas). À la fin de chaque phase,
+   l'application doit démarrer sans erreur (npm run dev), passer le typecheck et le build.
+   Ne passe à la phase suivante qu'après avoir vérifié la précédente.
+3. Avant de coder, crée ARCHITECTURE.md (choix techniques, schéma de données, flux agent)
+   et README.md (installation, variables d'environnement, lancement). Mets-les à jour
+   à chaque phase.
+4. Écris du code propre, typé (TypeScript strict), modulaire, commenté en français
+   aux endroits complexes. Pas de fichier géant : un module = une responsabilité.
+5. Ne mets AUCUN secret dans le code ni côté navigateur. Toutes les clés API vivent
+   côté serveur, dans les variables d'environnement.
+
+============================================================
+1. LE CERVEAU — API XINGCHI
+============================================================
+- Richo utilise une API compatible OpenAI fournie par Xingchi.
+- Configuration uniquement par variables d'environnement :
+    XINGCHI_API_KEY=        (ma clé, je la mettrai moi-même dans .env.local)
+    XINGCHI_BASE_URL=https://api.xingchiapi.com/v1
+                             (URL de base exacte de mon compte Xingchi, confirmée
+                             par ma configuration ; catalogue des modèles :
+                             https://api.xingchiapi.com/v1/models)
+    XINGCHI_MODEL=gpt-6.1-sol
+                             (identifiant officiel OpenAI de « GPT-6.1 Sol ».
+                             Au premier lancement, vérifie via GET {BASE_URL}/models
+                             si Xingchi l'expose sous ce nom exact ou sous un alias,
+                             et mets l'identifiant réel de Xingchi dans cette variable)
+- Crée un client serveur unique `lib/ai/xingchi.ts` :
+  * API RESPONSES EN PRIORITÉ (POST {BASE_URL}/responses) : pour GPT-6.1 Sol,
+    les appels d'outils (tool calling) exigent l'API Responses ; Chat Completions
+    ne fonctionne qu'SANS outils sur ce modèle. Ne construis donc JAMAIS la boucle
+    agent sur chat/completions.
+  * Au premier lancement, sonde ce que Xingchi supporte réellement : GET /models,
+    puis un appel /responses minimal, puis un appel /responses avec un outil
+    factice. Affiche le résultat dans Réglages > Modèle. Si Xingchi n'expose pas
+    /responses, implémente un adaptateur qui traduit le format Responses
+    (items, function_call, function_call_output) vers ce que Xingchi accepte,
+    et signale honnêtement la limite au lieu de casser l'agent en silence.
+  * streaming des réponses et des événements d'outils (SSE vers le navigateur),
+  * reasoning.effort : low | medium (défaut) | high | xhigh | max uniquement
+    (GPT-6.1 Sol refuse none/minimal) ; n'envoie température/top_p que si l'API
+    les accepte pour ce modèle, sinon omets-les,
+  * support des entrées image (vision) si le modèle le permet,
+  * ma configuration Xingchi déclare wire_api = "responses", web_search = "live"
+    et image_generation = true : sonde donc aussi les outils natifs de l'API
+    Responses chez Xingchi (recherche web intégrée, génération d'images) et
+    utilise-les quand ils répondent réellement ; sinon, replie-toi sur les
+    fournisseurs gratuits du §4I. Ne suppose jamais qu'ils marchent sans test,
+  * ma configuration contient aussi l'en-tête
+    x-openai-actor-authorization: local-image-extension : teste avec et sans,
+    ne le conserve que s'il est nécessaire (notamment pour l'image), et mets-le
+    en variable d'environnement optionnelle, jamais en dur dans le code,
+  * gestion des erreurs : timeout, retry avec backoff sur 429/5xx, messages
+    d'erreur clairs en français affichés à l'utilisateur,
+  * comptage des tokens et estimation du coût par conversation,
+  * abstraction « provider » : on doit pouvoir brancher plus tard OpenAI,
+    Anthropic, Gemini, OpenRouter ou un modèle local sans réécrire l'agent.
+- Page Réglages > Modèle : tester la connexion (bouton « Tester » qui appelle
+  /models), choisir le modèle dans la liste réelle renvoyée par l'API,
+  régler longueur max et niveau de raisonnement (low à max) ; température
+  seulement si le modèle/provider l'accepte réellement.
+
+============================================================
+2. LE MOTEUR AGENT (le cœur de Richo)
+============================================================
+Richo n'est pas un simple chatbot : c'est un agent qui boucle jusqu'à terminer la tâche.
+Implémente `lib/agent/` avec :
+- Boucle agent : Comprendre → Planifier → Agir (outils) → Observer le résultat →
+  Vérifier → Corriger si besoin → Livrer. Maximum d'étapes configurable (défaut 50),
+  bouton « Arrêter » toujours visible, reprise possible après interruption.
+- Planification visible : pour toute tâche complexe, Richo affiche d'abord un plan
+  en étapes cochables (todo list animée) et met à jour chaque étape en temps réel
+  (en attente / en cours / terminée / échouée), comme Manus.
+- Sous-agents : Richo peut déléguer des sous-tâches à des agents spécialisés
+  (chercheur web, développeur, designer, rédacteur, analyste de données) qui
+  travaillent en parallèle et rapportent leur résultat à l'agent principal.
+- Mémoire :
+  * mémoire de conversation (historique complet, recherche dans les anciennes
+    conversations),
+  * mémoire long terme : faits, préférences, projets et personnes, stockés en base,
+    consultables/modifiables/supprimables par l'utilisateur dans une page Mémoire,
+  * résumé automatique quand la conversation devient trop longue (compaction),
+    sans perdre les décisions importantes.
+- Approbations : avant toute action sensible (envoyer un e-mail/message, publier,
+  payer, supprimer, appeler quelqu'un), Richo demande une confirmation claire
+  avec le contenu exact. L'utilisateur peut autoriser « toujours » par type d'action.
+- FIL D'ACTIVITÉ EN DIRECT — Richo montre ce qu'il fait, comme un réseau social :
+  quand Richo travaille, l'utilisateur voit son travail en temps réel, pas un
+  écran d'attente vide. Chaque action devient une carte dans un fil vivant
+  (style fil Instagram/Facebook, en verre dépoli blanc) :
+  * « Richo cherche sur le web… » avec les requêtes et les sources trouvées,
+  * « Richo visite ce site » avec capture d'écran en direct de la page,
+  * « Richo écrit le code » avec l'extrait qui défile, « Richo crée le fichier X »,
+  * « Richo compose la chanson », « Richo prépare le post Instagram »,
+    « Richo attend ton approbation », « Terminé » avec le résultat en carte média.
+  Chaque carte : avatar/orbe de Richo, heure, icône de l'outil, texte simple en
+  français (jamais de jargon brut), aperçu média quand il y en a un (image,
+  capture, forme d'onde audio, miniature vidéo, document), barre de progression
+  animée, état (en cours / terminé / échoué / en attente de toi).
+  Le fil défile tout seul vers la dernière action, on peut remonter l'historique,
+  cliquer une carte pour le détail, mettre en pause, arrêter, ou réagir/commenter
+  pour corriger Richo en plein travail (« change la couleur », « arrête ça »).
+  Barre de « stories » en haut : les tâches en cours de Richo comme des stories,
+  anneau animé quand ça travaille, point vert quand c'est terminé, badge rouge
+  quand il attend une approbation. Notifications quand une tâche longue se termine.
+  Résumés de raisonnement courts et lisibles (« Je compare 3 sources… »), jamais
+  la chaîne de pensée brute ni aucun secret (clé, mot de passe, jeton) dans le fil.
+- Personnalité de Richo : chaleureux, direct, en français par défaut (répond dans
+  la langue de l'utilisateur), honnête sur ses limites, ne prétend jamais avoir
+  fait quelque chose qu'il n'a pas vérifié.
+
+============================================================
+3. LES SKILLS (plus de 10 000 compétences)
+============================================================
+Je possède une bibliothèque de plus de 10 000 skills au format dossier + SKILL.md
+(nom, description « quand l'utiliser », instructions, parfois scripts et références).
+Construis un vrai moteur de skills, `lib/skills/` :
+- Import : depuis un dossier local `skills/` et/ou un dépôt GitHub (URL configurable),
+  scan récursif de tous les SKILL.md, extraction du frontmatter (nom, description,
+  déclencheurs), indexation en base de données.
+- Recherche sémantique : embeddings + recherche vectorielle (pgvector ou équivalent)
+  + recherche plein texte. On ne charge JAMAIS les 10 000 skills dans le prompt :
+  pour chaque demande, on retrouve les 3 à 8 skills les plus pertinentes et on
+  n'injecte que celles-là, avec leur contenu complet.
+- Page Skills : grille searchable des 10 000+ skills (recherche instantanée,
+  filtres par catégorie, activer/désactiver, voir le contenu, statistiques d'usage),
+  virtualisation de la liste pour rester fluide.
+- L'agent choisit lui-même ses skills, annonce lesquelles il utilise
+  (« J'utilise la skill X »), et peut combiner plusieurs skills sur une tâche.
+- Création de skills : l'utilisateur (et Richo lui-même) peut créer/éditer une skill
+  depuis l'interface ; elle est indexée immédiatement.
+- Sécurité : une skill est du texte d'instructions, jamais du code exécuté sans
+  approbation ; les scripts fournis avec une skill ne tournent que dans le sandbox
+  (voir Outils) après confirmation.
+
+============================================================
+4. LES OUTILS (Richo doit pouvoir TOUT faire)
+============================================================
+Crée un registre d'outils typé `lib/tools/` (nom, description, schéma JSON des
+paramètres, niveau de risque, fonction d'exécution). Chaque outil est activable/
+désactivable dans Réglages > Outils. Outils à implémenter, par famille :
+
+RÈGLE ABSOLUE — FOURNISSEURS 100 % GRATUITS : tous les fournisseurs branchés à
+Richo doivent être gratuits (0 €, sans carte bancaire exigée), à la seule
+exception de ma clé Xingchi que je fournis moi-même. Jamais de bascule silencieuse
+vers un plan payant. Le détail et la chaîne de secours par famille sont au §4I.
+
+A. Internet et recherche
+- Recherche web gratuite (SearXNG auto-hébergé en priorité, ou palier gratuit
+  Brave/Tavily vérifié),
+  résultats avec sources citées et liens cliquables.
+- Lecture de page web : récupérer et nettoyer le contenu d'une URL.
+- Navigateur automatisé (Playwright côté serveur) : ouvrir un site, cliquer,
+  remplir des formulaires, captures d'écran montrées à l'utilisateur en direct
+  dans un panneau « Navigateur de Richo », gérer les connexions via cookies
+  stockés de façon chiffrée. Jamais contourner un CAPTCHA ou un paywall.
+
+B. Code et création de sites/apps
+- Sandbox d'exécution isolé et gratuit (conteneur Docker local/auto-hébergé,
+  interface enfichable) : terminal, système de fichiers par projet, installation
+  de paquets, exécution Node/Python, logs en direct.
+- Création de sites web et d'applications : Richo génère le code complet,
+  l'aperçu en direct dans un panneau (iframe), itérations par la conversation,
+  export ZIP, déploiement en un clic sur hébergement gratuit compatible
+  commerce (Cloudflare Pages/Workers en priorité, conditions revérifiées).
+- Éditeur de code intégré (Monaco) avec arborescence de fichiers du projet.
+
+C. Documents et fichiers
+- Créer, lire et modifier : PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx),
+  Markdown, CSV, texte. Aperçu dans l'app, téléchargement direct.
+- Analyse de fichiers envoyés par l'utilisateur (glisser-déposer, coller une image) :
+  documents, images (vision), audio (transcription), vidéo (extraction de frames).
+- Bibliothèque de fichiers par conversation/projet, recherche, renommage, suppression.
+
+D. Images, vidéos et CHANSONS (studio musique complet)
+- Génération et édition d'images via API enfichable (modèle configurable, clé en .env),
+  galerie des créations, variations, retouche par instruction.
+- Génération de vidéos via API enfichable + montage programmatique (FFmpeg/Remotion
+  dans le sandbox) : sous-titres, voix off, musique, formats 9:16 / 16:9 / 1:1.
+- Voix : synthèse vocale naturelle (TTS enfichable), reconnaissance vocale (STT),
+  mode conversation vocale en temps réel avec Richo (micro + réponses parlées).
+- GÉNÉRATION DE CHANSONS COMPLÈTES, de bout en bout :
+  * Écriture des paroles par Richo (ou paroles fournies par l'utilisateur, respectées
+    mot pour mot) : couplet / pré-refrain / refrain / pont, accroche mémorable,
+    en français, anglais et langues locales demandées (fon, yoruba, dioula…),
+    thèmes libres : amour, motivation, anniversaire, publicité chantée, drill/rap,
+    afrobeats, amapiano, coupé-décalé, zouk, gospel, ballade…
+  * Génération audio via fournisseur GRATUIT enfichable (interface unique) :
+    ACE-Step open source en local/auto-hébergé en priorité, ou palier gratuit
+    vérifié d'un service musique — voix chantée masculine
+    ou féminine, ou instrumental seul ; style, tempo (BPM), tonalité, durée,
+    énergie et instruments réglables ; plusieurs variantes proposées à l'écoute.
+  * Retouches : prolonger la chanson, refaire un couplet/refrain, changer le style
+    (cover), remix, extraire les stems (voix / instru / batterie / basse) quand le
+    fournisseur le permet, mastering et normalisation du volume (LUFS) dans le sandbox.
+  * Livrables : lecteur intégré avec forme d'onde animée, téléchargement MP3 et WAV,
+    pochette générée, paroles synchronisées, vidéo-paroles (lyric video) verticale
+    9:16 avec sous-titres karaoké mot à mot, prête pour TikTok/YouTube/WhatsApp.
+  * Bibliothèque musicale personnelle : toutes les chansons créées, versions,
+    favoris, recherche, partage par lien.
+  * Droits : ne jamais imiter la voix d'un artiste réel sans son accord ; afficher
+    honnêtement les conditions d'usage commercial du fournisseur connecté ;
+    état « Non connecté » clair si aucun fournisseur musique n'est branché.
+
+E. Appels et messages
+- Appels : conversation vocale par Internet (WebRTC) gratuite dans l'application.
+  Appels téléphoniques classiques : il n'existe pas de fournisseur gratuit durable ;
+  construis le module prêt à brancher, mais laisse-le honnêtement désactivé tant
+  qu'aucun fournisseur gratuit vérifié n'est connecté — ne promets jamais un appel
+  gratuit qui n'existe pas, et ne branche aucun service payant sans mon accord écrit.
+- CONNECTEURS — Richo doit pouvoir se connecter à TOUS les services suivants
+  (page Connecteurs avec statut réel connecté/non connecté pour chacun) :
+  * Google : Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms.
+  * Réseaux sociaux et messageries : Facebook (profil, Pages, groupes),
+    Instagram (comptes + messages), Threads, Messenger, WhatsApp, TikTok,
+    YouTube, X, LinkedIn, Telegram, Pinterest.
+  * Développement et design : GitHub, Vercel, Cloudflare, Figma, Canva.
+  * Productivité : Notion, Slack, Spotify.
+  * Commerce et publicité : Shopify, Stripe, SASPay, Meta Ads.
+  * Création IA : ElevenLabs, FLUX, Krea, Runway, Luma (paliers gratuits seulement).
+  * Divers : cartes/lieux (OpenStreetMap), santé (Apple Health / Health Connect
+    via import), vols, billetterie — plus n'importe quel serveur MCP (§4F).
+  Chaque connecteur : connexion OAuth sécurisée quand elle existe, permissions
+  minimales, déconnexion possible, actions seulement après approbation quand
+  c'est sensible. IMPORTANT : Richo ne peut pas « hériter » des connexions d'une
+  autre IA ; c'est moi qui reconnecte mes comptes dans Richo, une fois, via
+  l'écran officiel du service. Mes mots de passe ne transitent jamais par le
+  chat ni le code ; les jetons/sessions sont chiffrés côté serveur.
+- GESTION COMPLÈTE DES RÉSEAUX SOCIAUX, via le web :
+  * Publier et programmer : posts, reels, stories, shorts, vidéos TikTok,
+    statuts WhatsApp — légende, hashtags et format adaptés à chaque réseau
+    (cross-posting intelligent, jamais le même texte copié partout).
+  * Lire et répondre : commentaires et messages privés, réponses préparées par
+    Richo et envoyées seulement après mon approbation (ou règle d'auto-réponse
+    que j'ai explicitement activée), modération du spam.
+  * Statistiques : vues, likes, commentaires, abonnés, meilleurs contenus,
+    rapport hebdomadaire et recommandations.
+  * Calendrier éditorial unifié pour tous les comptes, brouillons, file d'attente.
+  * Méthode : API officielle du réseau en priorité ; quand il n'y en a pas
+    (ou qu'elle ne couvre pas l'action), navigateur web intégré (Playwright)
+    avec ma session connectée par moi-même, actions visibles en direct.
+    Respect strict des conditions de chaque plateforme : aucun faux engagement
+    (faux likes/abonnés/commentaires), aucun spam, aucun contournement de
+    CAPTCHA ou de limite — ce sont des motifs de bannissement de mes comptes.
+
+F. Extensibilité — MCP et outils personnalisés
+- Client MCP (Model Context Protocol) : brancher n'importe quel serveur MCP
+  (stdio ou HTTP/SSE) depuis Réglages > MCP, découvrir ses outils automatiquement
+  et les donner à l'agent. C'est LA porte pour « brancher Richo à plusieurs outils ».
+- Outils personnalisés : l'utilisateur peut ajouter un outil par URL d'API
+  (description + schéma) ou par code JavaScript/Python exécuté dans le sandbox.
+- Webhooks entrants et tâches planifiées (cron) : « chaque matin à 7h, fais X »,
+  avec historique des exécutions et notifications.
+
+G. Données et productivité
+- Analyse de données : tableaux, graphiques interactifs générés dans la conversation.
+- Rappels, tâches et objectifs suivis dans une page dédiée.
+- Calculs, conversions, dates/heures et fuseaux horaires exacts (jamais devinés).
+
+H. CLIENTPLUS INTÉGRÉ — la « machine à clients » pour commerces
+Richo contient, en module natif pilotable aussi par la conversation, tout ce que
+fait ClientPlus : transformer les photos de produits d'un commerce d'Afrique
+francophone en clients qui écrivent, commandent et paient.
+- Multi-boutiques : chaque commerce a son espace (nom, logo, ville, numéro
+  WhatsApp, horaires, identité visuelle), onboarding guidé en quelques étapes.
+- Catalogue produits : photo réelle, nom, prix en FCFA, stock, description ;
+  ajout par l'interface ou en parlant à Richo (« ajoute ce produit à 15 000 F »).
+- Studio contenu : à partir des vraies photos, Richo génère vidéos de vente
+  verticales (motion design, voix off naturelle, prix et CTA WhatsApp à l'écran),
+  affiches, légendes et accroches (hook fort dans les 3 premières secondes),
+  en plusieurs variantes ; validation par le commerçant avant toute publication.
+- Calendrier de publication : planification TikTok / Facebook / Instagram /
+  Statut WhatsApp ; publication automatique quand l'API officielle et les
+  permissions du compte le permettent, sinon mode assisté (contenu prêt à poster
+  en un geste) — jamais de fausse promesse de publication.
+- CRM prospects : chaque personne qui écrit devient un prospect suivi
+  (nouveau / qualifié / commandé / payé / livré), réponses et qualification
+  préparées par Richo, envoi seulement après approbation, règles anti-spam.
+- Commandes WhatsApp structurées : panier, total en FCFA, adresse/livraison,
+  statut de la commande, paiement Mobile Money via un partenaire de paiement
+  connecté (ex. SASPay) quand il est branché, reçu pour le client.
+- Relances automatiques programmées (J+1, J+3, J+7) sur les prospects et
+  paniers abandonnés, ton poli, désinscription respectée.
+- Rapports : prospects, commandes, chiffre d'affaires, contenus qui vendent,
+  export CSV ; tableau de bord du commerçant en temps réel.
+- Abonnement du commerçant : plans en FCFA (ex. bêta 25 000 F le premier mois,
+  puis 29 900 F/mois — prix configurables), états honnêtes (bêta / actif / expiré),
+  page de vente publique de l'offre et demande d'inscription.
+- Richo pilote tout par la conversation : « prépare la campagne de la semaine »,
+  « relance les prospects d'hier », « combien on a vendu ce mois-ci ? » — et
+  exécute dans le module, avec approbation avant envoi/publication.
+
+I. POLITIQUE « 100 % GRATUIT » (fournisseurs, quotas, chaînes de secours)
+- Règle : 0 € partout, aucune carte bancaire, aucun essai « gratuit » qui se
+  transforme en abonnement. Seule exception : ma clé Xingchi, que je fournis.
+- Avant de brancher un fournisseur, vérifie sur sa page officielle des prix et
+  ses conditions : palier gratuit réel, quota exact et sa période de remise à
+  zéro, carte exigée ou non, usage commercial autorisé ou non, filigrane ou non.
+  Consigne tout dans PROVIDERS.md. Si les conditions changent, le fournisseur
+  sort de la chaîne et Richo me prévient.
+- Choix gratuits à privilégier (à revérifier au moment de l'intégration) :
+  * Cerveau de secours si Xingchi est indisponible : modèles gratuits
+    (OpenRouter :free, Gemini, Groq) ou modèle local (Ollama).
+  * Recherche : SearXNG auto-hébergé ; navigateur : Playwright local.
+  * Sandbox/code : Docker local ; embeddings (skills, mémoire) : modèle open
+    source local ; cartes : OpenStreetMap.
+  * Images : modèle open source local selon licence, ou palier gratuit vérifié ;
+    jamais de filigrane, jamais d'usage non commercial sans mon accord.
+  * Vidéos : motion design local (Remotion/FFmpeg, toujours gratuit et sans
+    filigrane) en socle garanti, fournisseurs gratuits vérifiés en renfort.
+  * Chansons : ACE-Step open source local/auto-hébergé en priorité.
+  * Voix : TTS gratuit/local (Piper, Kokoro, Edge TTS), STT faster-whisper local.
+  * E-mail : SMTP Gmail avec mot de passe d'application, ou palier gratuit
+    Brevo/Resend ; base de données/auth/stockage : paliers gratuits
+    Supabase/Neon/Appwrite/Turso/Cloudflare R2.
+  * Hébergement : Cloudflare Pages/Workers en priorité (usage commercial à
+    revérifier) ; éviter Vercel Hobby et GitHub Pages pour vendre, leurs
+    conditions gratuites sont non commerciales.
+- Gestion des quotas dans l'interface : jauge par fournisseur (utilisé/restant,
+  date de remise à zéro), alerte avant épuisement, file d'attente intelligente,
+  cache des résultats, et CHAÎNE DE SECOURS automatique : si un fournisseur
+  gratuit est épuisé ou en panne, Richo passe au suivant de la chaîne, puis au
+  mode local, et me dit honnêtement ce qui s'est passé — sans jamais payer.
+- Honnêteté : « gratuit » ne veut pas dire « illimité ». Quand un quota bloque
+  une tâche, Richo explique le quota, l'heure de remise à zéro et l'alternative
+  gratuite immédiate, au lieu d'inventer un résultat.
+
+============================================================
+5. INTERFACE ET DESIGN — BLANC PUR, GLASSMORPHISM, ULTRA MOTION
+============================================================
+Identité visuelle non négociable :
+- Thème BLANC PUR dominant : fond blanc (#FFFFFF / #FAFAFA), texte quasi-noir,
+  une seule couleur d'accent élégante (propose un dégradé signature discret,
+  ex. bleu-violet, utilisé avec parcimonie : boutons primaires, états actifs, logo).
+- Glassmorphism dépoli partout où c'est pertinent : cartes et panneaux en verre
+  blanc translucide, backdrop-filter: blur(20px) saturate(180%), bordures fines
+  blanches semi-transparentes, ombres douces et profondes, reflets subtils.
+  Sur fond blanc, le verre se lit par l'ombre, la bordure et un très léger
+  dégradé de fond (halos pastel presque invisibles) derrière les panneaux.
+- Ultra motion design : animations fluides et physiques partout (Framer Motion) —
+  transitions de page, messages qui apparaissent en fondu/glissement, plan de
+  tâches qui se coche en douceur, micro-interactions sur chaque bouton/carte,
+  indicateur « Richo réfléchit » animé (orbe lumineuse en verre qui respire),
+  squelettes de chargement animés, curseur et survols soignés.
+  Respecter prefers-reduced-motion. 60 fps, aucun débordement, aucun texte coupé,
+  testé mobile / tablette / desktop.
+- Typographie premium (Inter ou Geist), grands titres, espacements généreux,
+  coins très arrondis (16–24px), icônes Lucide fines et cohérentes.
+- Logo Richo : simple, mémorable, décliné favicon + écran de démarrage animé.
+
+Écrans à construire :
+1. Accueil / nouvelle conversation : salutation personnalisée, grande zone de saisie
+   en verre dépoli (texte, voix, fichiers, images), suggestions de tâches en cartes
+   animées (« Crée un site », « Fais une vidéo », « Compose une chanson »,
+   « Recherche approfondie », « Appelle un commerce », « Crée un document »,
+   « Trouve des clients pour ma boutique »…).
+2. Conversation agent : messages en streaming, plan de tâches vivant, panneau
+   latéral droit contextuel (navigateur de Richo / aperçu site / fichiers / code),
+   cartes de résultats (site créé, document, image, vidéo, chanson)
+   avec actions Télécharger / Ouvrir / Modifier.
+   FIL D'ACTIVITÉ EN DIRECT intégré à la conversation et en plein écran (onglet
+   « En direct ») : cartes façon réseau social pour chaque action de Richo,
+   stories des tâches en cours, progression animée, aperçus média, réactions et
+   commentaires de correction en plein travail — voir §2. Sur mobile, le fil
+   devient l'écran principal pendant que Richo travaille.
+3. Historique : conversations recherchables, épinglées, renommables, dossiers/projets.
+4. Studio Musique : créer une chanson (thème, style, voix, paroles), lecteur avec
+   forme d'onde, variantes, stems, pochette, vidéo-paroles, bibliothèque musicale.
+5. ClientPlus : tableau de bord commerçant (produits, studio contenu, calendrier,
+   CRM prospects, commandes, relances, rapports, abonnement) — voir §4H.
+6. Skills : la bibliothèque des 10 000+ skills (voir §3).
+7. Outils & Connecteurs : état réel de chaque outil/connecteur, clés et OAuth.
+8. Mémoire : ce que Richo sait de moi, éditable.
+9. Tâches planifiées & rappels.
+10. Réglages : modèle Xingchi, voix, approbations, apparence, compte, usage/coûts.
+11. Authentification : inscription/connexion (e-mail + mot de passe, Google),
+   chaque utilisateur a ses conversations, fichiers, mémoire et clés isolés.
+
+============================================================
+6. STACK TECHNIQUE IMPOSÉE
+============================================================
+- Next.js (App Router) + TypeScript strict + React, Tailwind CSS, shadcn/ui,
+  Framer Motion, Lucide.
+- Base de données PostgreSQL (Supabase ou Neon) + Prisma ou Drizzle,
+  pgvector pour les embeddings (skills + mémoire).
+- Auth : Auth.js (NextAuth) ou Supabase Auth.
+- Streaming : Server-Sent Events pour les réponses et les événements de l'agent.
+- Files/jobs : file de tâches pour les travaux longs (vidéo, recherche profonde,
+  appels) avec progression en temps réel ; l'utilisateur peut fermer l'onglet
+  et retrouver le résultat.
+- Stockage fichiers : S3 compatible (ou Supabase Storage), URLs signées.
+- Sandbox code : interface enfichable (Docker local en dev, E2B/Daytona en prod).
+- Variables d'environnement documentées dans .env.example, jamais de secret en dur.
+- Tests : unitaires sur le moteur agent et les outils critiques, test de bout en
+  bout du parcours « demander → plan → outil → résultat ». Build propre, zéro
+  erreur TypeScript, zéro avertissement bloquant.
+- Déploiement gratuit : Cloudflare Pages/Workers en priorité (conditions
+  commerciales revérifiées), avec notes pour les parties qui exigent un serveur
+  persistant gratuit/auto-hébergé (navigateur Playwright, sandbox, jobs longs).
+  Aucun service payant dans la stack par défaut.
+
+============================================================
+7. SÉCURITÉ ET HONNÊTETÉ
+============================================================
+- Clés API uniquement côté serveur, chiffrées au repos quand elles appartiennent
+  à l'utilisateur ; jamais exposées au navigateur, jamais dans les logs.
+- Isolation stricte entre utilisateurs (conversations, fichiers, mémoire, connecteurs).
+- Sandbox : aucun accès au système hôte, limites CPU/mémoire/temps/réseau.
+- Approbation humaine avant : envoi de message/e-mail, publication, paiement,
+  suppression, appel téléphonique, exécution de script issu d'une skill.
+- Richo cite ses sources web, distingue fait vérifié / estimation / inconnu,
+  et dit clairement quand un outil n'est pas connecté au lieu d'inventer un résultat.
+- Journal d'audit des actions sensibles, export et suppression complète des données
+  de l'utilisateur (RGPD).
+
+============================================================
+8. PHASES DE CONSTRUCTION (dans cet ordre, chacune vérifiée)
+============================================================
+Phase 1 — Socle vivant : projet Next.js, design blanc pur + verre dépoli + motion,
+  auth, chat en streaming branché sur l'API Xingchi (modèle vérifié via /models),
+  historique des conversations, envoi d'images/fichiers, page Réglages modèle.
+Phase 2 — Agent + outils de base : boucle agent avec plan visible, recherche web
+  citée, lecture d'URL, mémoire long terme, approbations, journal d'outils.
+Phase 3 — Skills : import et indexation des 10 000+ SKILL.md, recherche sémantique,
+  page Skills, sélection automatique par l'agent.
+Phase 4 — Création : sandbox code + terminal, création de sites avec aperçu direct
+  et export, documents PDF/Word/Excel/PowerPoint, images, bibliothèque de fichiers.
+Phase 5 — Navigateur et connecteurs : Playwright avec vue en direct, Gmail/Calendar/
+  Drive/GitHub/Notion en OAuth, client MCP complet.
+Phase 6 — Voix, vidéo, chansons, appels : conversation vocale temps réel,
+  génération/montage vidéo, studio musique complet (paroles → chanson → pochette
+  → vidéo-paroles), appels téléphoniques via fournisseur enfichable, tâches planifiées.
+Phase 7 — ClientPlus intégré : boutiques, catalogue FCFA, studio contenu,
+  calendrier, CRM prospects, commandes WhatsApp, relances, rapports, abonnement,
+  pilotage complet par la conversation avec Richo.
+Phase 8 — Finition : sous-agents parallèles, optimisation des performances,
+  tests de bout en bout, README complet, guide de déploiement.
+
+À chaque fin de phase, donne-moi : ce qui marche (testé), ce qui reste,
+les variables .env à remplir, et la commande exacte pour lancer.
+
+============================================================
+9. CRITÈRES D'ACCEPTATION (Richo est « fini » quand…)
+============================================================
+- Je me connecte, je parle à Richo en français, il répond en streaming avec le
+  modèle Xingchi configuré, et je peux lui envoyer une image ou un PDF.
+- Je lui demande « crée-moi un site vitrine pour une boulangerie » : il affiche
+  son plan, code le site dans le sandbox, me montre l'aperçu en direct, je demande
+  une modification en parlant, il la fait, je télécharge le ZIP.
+- Je lui demande une recherche : il cherche sur le web, lit les pages, répond
+  avec des sources cliquables.
+- Il retrouve tout seul les bonnes skills parmi les 10 000+ et me dit lesquelles.
+- Je branche un serveur MCP et un connecteur (ex. Gmail) : leurs outils deviennent
+  utilisables par Richo, avec mon approbation avant tout envoi.
+- Je lui demande « compose une chanson d'amour afrobeats, voix féminine » : il écrit
+  les paroles, génère la chanson, je l'écoute dans l'app, je télécharge le MP3 et
+  la vidéo-paroles verticale.
+- Pendant que Richo travaille sur une tâche longue, je vois son fil d'activité
+  en direct façon réseau social : chaque action en carte animée avec aperçu,
+  stories des tâches en cours, et je peux le corriger par un commentaire.
+- Je crée ma boutique dans ClientPlus, j'ajoute un produit avec sa photo et son prix
+  en FCFA : Richo prépare la vidéo de vente et la légende, je valide, le prospect
+  qui écrit est suivi dans le CRM, sa commande WhatsApp et les relances sont gérées,
+  et le rapport affiche prospects, commandes et chiffre d'affaires.
+- L'interface est blanc pur, verre dépoli, animations ultra fluides, impeccable
+  sur téléphone et ordinateur, sans aucun texte qui déborde.
+- Aucune clé API n'apparaît dans le code, le navigateur ou les logs.
+- Tous les fournisseurs sont gratuits (0 €, sans carte), quotas affichés dans
+  l'interface, chaînes de secours fonctionnelles, PROVIDERS.md à jour.
+- Je connecte mes comptes Instagram, Facebook et TikTok dans Richo : il prépare
+  un post adapté à chaque réseau, je valide, il publie via l'API officielle ou
+  le navigateur web, puis me rapporte les statistiques — sans faux engagement.
+
+Commence par la Phase 1. Avant d'écrire le code, présente-moi brièvement
+l'architecture que tu vas mettre en place et la liste exacte des variables
+d'environnement dont tu auras besoin, puis construis-la entièrement.
