@@ -10,6 +10,9 @@ out/
 dist/
 build/
 
+# Données locales (base PGlite, fichiers envoyés)
+data/
+
 # Divers
 .DS_Store
 *.log

@@ -1,28 +1,56 @@
 # Richo
 
-Agent IA personnel très intelligent, du niveau d'expérience de Muse AI / Manus AI :
-discussion, raisonnement, planification, outils, navigation Internet, code, création
-de sites web, documents, images, vidéos, chansons complètes, appels vocaux par
-Internet, connecteurs (Instagram, Facebook, TikTok, Gmail…) et module ClientPlus
-« machine à clients » pour commerces d'Afrique francophone.
+Agent personnel. Cette version est la **phase 1** : compte, conversation en streaming avec Xingchi, fichiers, historique et réglages du modèle.
 
-- **Cerveau** : GPT-6.1 Sol (`gpt-6.1-sol`) via l'API Xingchi, API Responses
-  (`https://api.xingchiapi.com/v1`) — les appels d'outils exigent `/responses`.
-- **Skills** : 10 000+ skills retrouvées par recherche sémantique (3 à 8 injectées
-  par tâche, jamais toutes dans le prompt).
-- **Fournisseurs 100 % gratuits** (0 €, sans carte, quotas affichés, chaînes de
-  secours) — seule exception : la clé Xingchi, dans `.env.local` uniquement.
-- **Design** : blanc pur, glassmorphism dépoli, ultra motion design, fil
-  d'activité en direct façon réseau social pendant que Richo travaille.
+Les capacités suivantes ne sont pas simulées : recherche, code, documents bureautiques, navigateur, voix, chansons, ClientPlus. Le menu le dit.
 
-## Démarrage
+## Installation
 
-1. Lire `docs/DEMARRAGE-PHASE1.md`.
-2. Coller le contenu de `PROMPT-CURSOR.txt` dans Cursor (dossier vide) et
-   construire phase par phase (8 phases, chacune vérifiée avant la suivante).
-3. Créer `.env.local` à partir de `.env.example` — ne jamais committer de clé.
+```bash
+npm install
+cp .env.example .env.local
+```
 
-## État
+Remplissez `.env.local`. Ne le commitez pas.
 
-Phase 0 — prompt maître et kit de démarrage prêts. Phase 1 (socle vivant :
-design, auth, chat en streaming Xingchi, historique) à construire.
+```bash
+npm run dev
+```
+
+Ouvrez http://localhost:3000, créez un compte, puis Réglages → Tester.
+
+## Variables
+
+| Variable | Rôle |
+| --- | --- |
+| `XINGCHI_API_KEY` | Clé du serveur. Sans elle, le chat affiche « Non connecté ». |
+| `XINGCHI_BASE_URL` | `https://api.xingchiapi.com/v1` |
+| `XINGCHI_MODEL` | `gpt-6.1-sol`, sauf si la liste réelle de `/models` montre un autre identifiant. |
+| `XINGCHI_ACTOR_AUTHORIZATION` | Optionnel. Vide par défaut. Envoyé seulement si la sonde prouve qu'il est nécessaire. |
+| `XINGCHI_INPUT_USD_PER_MILLION` | Optionnel. Sans les deux tarifs, Richo compte les jetons et le dit. |
+| `XINGCHI_OUTPUT_USD_PER_MILLION` | Optionnel, avec le précédent. |
+| `AUTH_SECRET` ou `NEXTAUTH_SECRET` | Secret de session. Obligatoire en production. En développement, un secret temporaire est utilisé et signalé dans Réglages. |
+| `NEXTAUTH_URL` | `http://localhost:3000` en local. |
+| `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` | Les deux, ou le bouton Google reste « Non connecté ». |
+| `DATABASE_URL` | Vide : base Postgres locale dans `data/pglite`. Renseignée : Postgres externe. |
+
+## Commandes
+
+```bash
+npm run dev
+npm run typecheck
+npm test
+npm run lint
+npm run build
+```
+
+Le workflow `.github/workflows/ci.yml` lance typecheck, tests, lint et build à chaque push sur `main`.
+
+## Phase 1 — ce qui répond
+
+- Inscription, connexion, suppression du compte.
+- Conversation en streaming, arrêt en cours de réponse, historique, dossiers, recherche.
+- Images, PDF, texte. Le PDF est lu comme du texte extrait.
+- Réglages : test réel de `/models`, de `/responses`, d'un outil factice, de la température et du schéma des outils natifs.
+
+Détail technique : `ARCHITECTURE.md`. Fournisseurs : `PROVIDERS.md`.
