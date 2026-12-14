@@ -117,7 +117,7 @@ export function ModelPanel() {
         <p>
           {data.keyConfigured
             ? "Clé présente côté serveur (fichier .env.local, jamais dans le navigateur)."
-            : "Non connecté — configurez la clé hors application : dans un terminal, npm run config, puis relancez npm run dev. Ne la collez pas ici ni dans le chat."}
+            : "Non connecté — configurez la clé hors application : dans un terminal, npm run config:node (ou npm run config sous Windows), puis relancez npm run dev. Ne la collez pas ici ni dans le chat."}
         </p>
         <p className="text-sm text-muted">URL : {data.baseUrl}</p>
         <p className="text-sm text-muted">Modèle d&apos;environnement : {data.envModel}</p>
@@ -129,7 +129,7 @@ export function ModelPanel() {
         <p className="text-sm text-muted">
           Base : {data.database === "pglite" ? "fichier local" : "PostgreSQL"} — {data.databaseOk ? "elle répond." : "elle ne répond pas."}
         </p>
-        <button type="button" onClick={() => void test()} disabled={testing || !data.keyConfigured} className="btn-accent h-11 rounded-full px-5 text-sm disabled:opacity-40">
+        <button type="button" onClick={() => void test()} disabled={testing} className="btn-accent h-11 rounded-full px-5 text-sm disabled:opacity-40">
           {testing ? "Test en cours…" : "Tester"}
         </button>
         {steps.length > 0 ? (

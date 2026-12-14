@@ -45,7 +45,21 @@ export default async function ClientPlusPage() {
             <button className="h-11 rounded-full border border-black/10 text-sm sm:col-span-2" type="submit">Ajouter le produit</button>
           </form>
           <ul className="space-y-2 text-sm">
-            {products.map((product) => <li key={product.id}>{product.name} — {formatFcfa(Number(product.price_fcfa))} — stock {product.stock}</li>)}
+            {products.map((product) => {
+              const caption = `${product.name} — ${formatFcfa(Number(product.price_fcfa))} chez ${shop.name}${shop.city ? ` (${shop.city})` : ""}.${product.description ? ` ${product.description}` : ""} Commande sur WhatsApp, on te répond vite !`;
+              const digits = (shop.whatsapp ?? "").replace(/\D/g, "");
+              return (
+                <li key={product.id} className="glass space-y-2 rounded-[18px] p-3">
+                  <p>{product.name} — {formatFcfa(Number(product.price_fcfa))} — stock {product.stock}</p>
+                  <p className="text-muted">Légende prête à publier : {caption}</p>
+                  {digits ? (
+                    <a className="btn-accent inline-flex h-10 items-center rounded-full px-4 text-sm" href={`https://wa.me/${digits}?text=${encodeURIComponent(`Bonjour ${shop.name}, je veux commander : ${product.name} (${formatFcfa(Number(product.price_fcfa))})`)}`} target="_blank" rel="noreferrer">
+                      Commander sur WhatsApp
+                    </a>
+                  ) : <p className="text-muted">Ajoute le numéro WhatsApp de la boutique pour activer le lien de commande.</p>}
+                </li>
+              );
+            })}
           </ul>
           <form action={addProspectAction} className="flex flex-wrap gap-2">
             <input type="hidden" name="shopId" value={shop.id} />

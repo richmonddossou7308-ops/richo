@@ -20,11 +20,11 @@ XINGCHI_MODEL=gpt-6.1-sol
 
 ## Séquence exacte dans Cursor
 
-1. Dossier vide `richo` → ouvrir dans Cursor.
-2. Coller **uniquement le bloc de code** du prompt maître (pas les sections « Comment l'utiliser » et « La vérité… » qui sont pour toi).
-3. Cursor présente d'abord l'architecture + les variables d'environnement : relis, puis dis « construis la Phase 1 ».
-4. Quand il demande les variables, crée `.env.local` avec le modèle ci-dessus.
-5. Laisse-le finir et tester. Ne dis « continue avec la Phase 2 » qu'après la vérification ci-dessous.
+1. Cloner le dépôt (il contient déjà l'application) : `git clone https://github.com/richmonddossou7308-ops/richo.git`, puis ouvrir **ce dossier cloné** dans Cursor. Ne pas partir d'un dossier vide.
+2. Travailler sur une branche (ex. `audit-blanc-beige`), pas directement sur `main`, et relire le dernier commit avant de pousser pour ne pas écraser le travail en cours.
+3. `npm install`, puis `npm run config:node` (ou `npm run config` sous Windows) pour créer `.env.local` avec ta clé — jamais dans le chat.
+4. `npm run dev`, ouvrir http://localhost:3000, créer un compte, puis Réglages → Tester pour la sonde Xingchi réelle.
+5. Laisser Cursor finir et tester. Ne dire « continue avec la Phase 2 » qu'après la vérification ci-dessous.
 
 ## Vérification Phase 1 — les 6 preuves à exiger
 
@@ -41,7 +41,7 @@ XINGCHI_MODEL=gpt-6.1-sol
 - Il te demande de coller ta clé dans le chat.
 - Il branche un fournisseur payant, demande une carte bancaire, ou promet des appels téléphoniques gratuits.
 - Il dit « Phase 1 terminée » sans montrer de test réel (streaming, /models, build).
-- Le design n'est pas blanc pur + verre dépoli, ou du texte déborde sur téléphone.
+- Le design n'est pas blanc + beige raffiné avec verre dépoli, ou du texte déborde sur téléphone.
 
 ## Après la Phase 1
 
