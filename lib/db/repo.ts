@@ -350,3 +350,20 @@ export async function listUploads(userId: string, ids: string[]) {
   const wanted = new Set(ids);
   return rows.filter((row) => wanted.has(row.id));
 }
+
+export async function ensureSessionUser(input: { id: string; email: string; name: string }) {
+  // Sur un déploiement à base temporaire, la session peut survivre à la
+  // base : on recrée la ligne utilisateur pour que les clés étrangères
+  // (conversations, fichiers…) ne bloquent pas l'usage.
+  const db = await getDb();
+  await db
+    .insert(users)
+    .values({
+      id: input.id,
+      email: input.email || `${input.id}@richo.local`,
+      name: input.name || null,
+      passwordHash: null,
+      createdAt: now(),
+    })
+    .onConflictDoNothing();
+}
