@@ -275,6 +275,8 @@ async function attempt(
     const response = await requestXingchi(joinUrl(config.baseUrl, path), config.apiKey, body, actor);
     if (!response.ok) {
       const raw = await response.text();
+      // Diagnostic serveur uniquement (jamais dans l'interface), clé masquée.
+      console.error(`[probe] ${path} HTTP ${response.status}: ${redact(raw, [config.apiKey, actor ?? undefined]).slice(0, 400)}`);
       return {
         ok: false,
         status: response.status,
