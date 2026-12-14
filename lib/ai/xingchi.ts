@@ -1,6 +1,6 @@
 import "server-only";
 
-import { frenchHttpError, XingchiError } from "./errors";
+import { frenchHttpError, XINGCHI_MISSING_KEY_MESSAGE, XingchiError } from "./errors";
 import { RICHO_INSTRUCTIONS } from "./prompt";
 import { redact } from "../redact";
 import {
@@ -184,7 +184,7 @@ export async function completeTurn(input: {
 }): Promise<{ text: string; calls: ToolCall[]; output: unknown[]; usage: StreamEvent | null }> {
   const config = runtimeConfig();
   if (!config.keyConfigured) {
-    throw new XingchiError("Non connecté : ajoutez XINGCHI_API_KEY dans .env.local, puis relancez le serveur.");
+    throw new XingchiError(XINGCHI_MISSING_KEY_MESSAGE);
   }
   const actor = input.headerRequired ? config.actor : null;
   const body: Record<string, unknown> = {
@@ -215,7 +215,7 @@ export async function completeTurn(input: {
 async function* streamVia(kind: "responses" | "chat", input: StreamInput): AsyncGenerator<StreamEvent> {
   const config = runtimeConfig();
   if (!config.keyConfigured) {
-    throw new XingchiError("Non connecté : ajoutez XINGCHI_API_KEY dans .env.local, puis relancez le serveur.");
+    throw new XingchiError(XINGCHI_MISSING_KEY_MESSAGE);
   }
   const actor = input.headerRequired ? config.actor : null;
   const common = {
@@ -314,7 +314,7 @@ function miniBody(model: string, tools?: unknown[], temperature?: number) {
 export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
   const config = runtimeConfig();
   if (!config.keyConfigured) {
-    throw new XingchiError("Non connecté : ajoutez XINGCHI_API_KEY dans .env.local, puis relancez le serveur.");
+    throw new XingchiError(XINGCHI_MISSING_KEY_MESSAGE);
   }
 
   const models = await attempt("/models", undefined, null);

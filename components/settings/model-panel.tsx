@@ -114,7 +114,11 @@ export function ModelPanel() {
     <div className="space-y-6">
       <section className="glass space-y-3 rounded-[24px] p-5">
         <h2 className="text-xl font-semibold">Modèle</h2>
-        <p>{data.keyConfigured ? "Clé présente côté serveur." : "Non connecté — ajoutez XINGCHI_API_KEY dans .env.local."}</p>
+        <p>
+          {data.keyConfigured
+            ? "Clé présente côté serveur (fichier .env.local, jamais dans le navigateur)."
+            : "Non connecté — configurez la clé hors application : dans un terminal, npm run config, puis relancez npm run dev. Ne la collez pas ici ni dans le chat."}
+        </p>
         <p className="text-sm text-muted">URL : {data.baseUrl}</p>
         <p className="text-sm text-muted">Modèle d&apos;environnement : {data.envModel}</p>
         <p className="text-sm text-muted">

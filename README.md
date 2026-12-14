@@ -10,10 +10,17 @@ Ce qui reste « Non connecté » tant que la variable n'est pas remplie : audio 
 
 ```bash
 npm install
-cp .env.example .env.local
 ```
 
-Remplissez `.env.local`. Ne le commitez pas.
+**Clé API (local uniquement, jamais dans le chat)** — formulaire Windows :
+
+```bash
+npm run config
+```
+
+Équivalent : `powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/configurer-env.ps1`
+
+Le script écrit `.env.local` sur cette machine (déjà dans `.gitignore`). Vous pouvez aussi copier `.env.example` vers `.env.local` à la main.
 
 ```bash
 npm run dev

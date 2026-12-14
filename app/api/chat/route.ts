@@ -1,4 +1,4 @@
-import { toPublicError, XingchiError } from "@/lib/ai/errors";
+import { toPublicError, XINGCHI_MISSING_KEY_MESSAGE, XingchiError } from "@/lib/ai/errors";
 import { publicXingchiConfig } from "@/lib/ai/xingchi";
 import { runAgent } from "@/lib/agent/run";
 import type { FeedEvent } from "@/lib/agent/events";
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const config = publicXingchiConfig();
   if (!config.keyConfigured) {
     return Response.json(
-      { error: "Non connecté : ajoutez XINGCHI_API_KEY dans .env.local, puis relancez le serveur." },
+      { error: XINGCHI_MISSING_KEY_MESSAGE },
       { status: 503 },
     );
   }
