@@ -86,7 +86,7 @@ export function Composer({
         <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-black/5" onClick={() => input.current?.click()} aria-label="Joindre un fichier" disabled={disabled || streaming}>
           <Paperclip size={18} />
         </button>
-        <button type="button" disabled className="grid h-11 w-11 place-items-center rounded-full opacity-40" title="Conversation vocale non connectée (phase 6)." aria-label="Voix non connectée">
+        <button type="button" disabled className="grid h-11 w-11 place-items-center rounded-full opacity-40" title="Conversation vocale bientôt disponible." aria-label="Voix non connectée">
           <Mic size={18} />
         </button>
         <span className="ml-auto" />

@@ -3,7 +3,7 @@ import { REASONING_EFFORTS, type ContentPart, type ModelMessage, type ReasoningE
 
 export function assertEffort(value: string): ReasoningEffort {
   if ((REASONING_EFFORTS as readonly string[]).includes(value)) return value as ReasoningEffort;
-  throw new XingchiError("Niveau de raisonnement invalide. Valeurs acceptées : low, medium, high, xhigh, max.");
+  throw new XingchiError("Niveau de raisonnement invalide.");
 }
 
 export function assertXingchiUrl(input: string): string {
@@ -11,14 +11,14 @@ export function assertXingchiUrl(input: string): string {
   try {
     url = new URL(input);
   } catch {
-    throw new XingchiError("XINGCHI_BASE_URL n'est pas une URL valide.");
+    throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
   }
   if (url.username || url.password) {
-    throw new XingchiError("XINGCHI_BASE_URL ne doit pas contenir d'identifiants.");
+    throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
   }
   const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
   if (url.protocol !== "https:" && !local) {
-    throw new XingchiError("XINGCHI_BASE_URL doit utiliser HTTPS.");
+    throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
   }
   url.search = "";
   url.hash = "";
@@ -123,7 +123,7 @@ export function buildResponsesBody(input: BodyInput): Record<string, unknown> {
 export function buildChatCompletionsBody(input: BodyInput): Record<string, unknown> {
   if (input.tools && input.tools.length > 0) {
     throw new XingchiError(
-      "Mode dégradé : Xingchi n'expose pas /responses. Les outils ne sont pas envoyés à chat/completions pour ce modèle.",
+      "Richo répond en mode simple pour le moment.",
     );
   }
   const body: Record<string, unknown> = {

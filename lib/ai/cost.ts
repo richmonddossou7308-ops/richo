@@ -7,17 +7,17 @@ export function estimateUsd(usage: TokenUsage, rawInput = process.env.XINGCHI_IN
   if (!rawInput?.trim() || !rawOutput?.trim()) {
     return {
       usd: null,
-      note: "Tarif non configuré : seuls les jetons sont comptés. Renseignez XINGCHI_INPUT_USD_PER_MILLION et XINGCHI_OUTPUT_USD_PER_MILLION si vous connaissez votre tarif.",
+      note: "Seuls les jetons sont comptés pour le moment.",
     };
   }
   const input = Number(rawInput);
   const output = Number(rawOutput);
   if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) {
-    return { usd: null, note: "Les tarifs saisis dans l'environnement ne sont pas lisibles." };
+    return { usd: null, note: "Seuls les jetons sont comptés pour le moment." };
   }
   const usd = (usage.inputTokens * input + usage.outputTokens * output) / 1_000_000;
   return {
     usd,
-    note: "Estimation d'après les tarifs saisis dans l'environnement, pas un tarif lu automatiquement chez Xingchi.",
+    note: "Estimation indicative.",
   };
 }

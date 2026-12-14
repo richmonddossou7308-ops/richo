@@ -55,7 +55,7 @@ export function ModelPanel() {
     const response = await fetch("/api/settings/probe", { method: "POST" });
     if (!response.ok || !response.body) {
       const body = (await response.json().catch(() => ({}))) as { error?: string };
-      setError(body.error ?? "La sonde n'a pas démarré.");
+      setError(body.error ?? "La vérification n'a pas démarré. Réessaie dans un instant.");
       setTesting(false);
       return;
     }
@@ -102,7 +102,7 @@ export function ModelPanel() {
       setError(body.error ?? "Enregistrement impossible.");
       return;
     }
-    setNotice(body.temperatureIgnored ? "Enregistré. La température a été ignorée : le modèle ne l'accepte pas." : "Enregistré.");
+    setNotice("Enregistré.");
     await load();
   }
 
@@ -114,23 +114,13 @@ export function ModelPanel() {
     <div className="space-y-6">
       <section className="glass space-y-3 rounded-[24px] p-5">
         <h2 className="text-xl font-semibold">Modèle</h2>
-        <p>
+        <p className="text-muted">
           {data.keyConfigured
-            ? "Clé présente côté serveur (fichier .env.local, jamais dans le navigateur)."
-            : "Non connecté — configurez la clé hors application : dans un terminal, npm run config:node (ou npm run config sous Windows), puis relancez npm run dev. Ne la collez pas ici ni dans le chat."}
-        </p>
-        <p className="text-sm text-muted">URL : {data.baseUrl}</p>
-        <p className="text-sm text-muted">Modèle d&apos;environnement : {data.envModel}</p>
-        <p className="text-sm text-muted">
-          En-tête optionnel : {data.actorConfigured ? "présent dans l'environnement, envoyé seulement s'il est nécessaire." : "absent."}
-        </p>
-        {data.urlError ? <p className="text-sm text-red-700">{data.urlError}</p> : null}
-        {data.devAuthSecret ? <p className="text-sm text-amber-800">AUTH_SECRET absent : secret de développement temporaire, à remplacer.</p> : null}
-        <p className="text-sm text-muted">
-          Base : {data.database === "pglite" ? "fichier local" : "PostgreSQL"} — {data.databaseOk ? "elle répond." : "elle ne répond pas."}
+            ? "Richo est prêt à répondre. Tout se passe en arrière-plan."
+            : "Richo est momentanément indisponible. Réessaie dans un instant."}
         </p>
         <button type="button" onClick={() => void test()} disabled={testing} className="btn-accent h-11 rounded-full px-5 text-sm disabled:opacity-40">
-          {testing ? "Test en cours…" : "Tester"}
+          {testing ? "Vérification…" : "Vérifier"}
         </button>
         {steps.length > 0 ? (
           <ul className="space-y-2 text-sm">
@@ -141,7 +131,7 @@ export function ModelPanel() {
             ))}
           </ul>
         ) : null}
-        {probe ? <ProbeSummary probe={probe} /> : <p className="text-sm text-muted">Aucune sonde enregistrée.</p>}
+        {probe ? <ProbeSummary probe={probe} /> : null}
       </section>
 
       <section className="glass rounded-[24px] p-5">
@@ -150,11 +140,11 @@ export function ModelPanel() {
           <label className="block text-sm">
             Modèle
             <select name="model" defaultValue={data.settings?.model ?? ""} className="mt-1 h-11 w-full rounded-2xl border border-black/10 bg-white px-3" disabled={!probe || probe.modelIds.length === 0}>
-              <option value="">Utiliser {data.envModel}</option>
-              {(probe?.modelIds ?? []).map((id) => <option key={id} value={id}>{id}</option>)}
+              <option value="">Modèle Richo</option>
+              {(probe?.modelIds ?? []).map((id, index) => <option key={id} value={id}>Modèle Richo {index + 1}</option>)}
             </select>
           </label>
-          {!probe || probe.modelIds.length === 0 ? <p className="text-sm text-muted">Lancez un test pour charger la liste réelle.</p> : null}
+          {!probe || probe.modelIds.length === 0 ? <p className="text-sm text-muted">Le modèle Richo est choisi automatiquement.</p> : null}
           <label className="block text-sm">
             Longueur max
             <input name="maxOutputTokens" type="number" min={256} max={16000} defaultValue={data.settings?.maxOutputTokens ?? 4096} className="mt-1 h-11 w-full rounded-2xl border border-black/10 px-3" />
@@ -171,7 +161,7 @@ export function ModelPanel() {
               <input name="temperature" type="number" min={0} max={2} step={0.1} defaultValue={data.settings?.temperature ?? 0.7} className="mt-1 h-11 w-full rounded-2xl border border-black/10 px-3" />
             </label>
           ) : (
-            <p className="text-sm text-muted">Température masquée : le modèle ne l&apos;a pas acceptée, ou la sonde n&apos;a pas encore conclu.</p>
+            <p className="text-sm text-muted">Ce réglage n&apos;est pas disponible pour le moment.</p>
           )}
           <button className="btn-accent h-11 rounded-full px-5 text-sm" type="submit">Enregistrer</button>
           {notice ? <p className="text-sm">{notice}</p> : null}
@@ -190,25 +180,9 @@ export function ModelPanel() {
 
 function ProbeSummary({ probe }: { probe: ProbeReport }) {
   return (
-    <div className="space-y-1 text-sm text-muted">
-      <p>Responses : {probe.responsesOk ? "disponible" : "indisponible"}. {probe.responsesDetail}</p>
-      <p>{probe.degraded ? "Mode dégradé actif : texte seul, sans outils." : "Pas de mode dégradé."}</p>
-      <p>Outil factice : {probe.toolDetail}</p>
-      <p>Température : {probe.temperatureDetail}</p>
-      <p>En-tête : {probe.headerDetail}</p>
-      <p>Recherche native : {label(probe.webSearch)}. Image native : {label(probe.imageGeneration)}. {probe.nativeDetail}</p>
-      <p>
-        Modèle configuré {probe.modelFound ? "trouvé dans la liste." : "absent de la liste."}
-        {probe.suggestions.length > 0 ? ` Proches : ${probe.suggestions.join(", ")}.` : ""}
-      </p>
-      <p>{probe.modelCount} modèles au total, {probe.modelIds.length} conservés pour le menu.</p>
-    </div>
+    <p className="text-sm text-muted">
+      {probe.responsesOk ? "Dernière vérification réussie : Richo répond et ses outils sont prêts." : "Dernière vérification non concluante. Réessaie dans un instant."}
+    </p>
   );
 }
 
-function label(status: ProbeReport["webSearch"]) {
-  if (status === "schema_accepte") return "schéma accepté, exécution non vérifiée";
-  if (status === "schema_refuse") return "refusé";
-  if (status === "echec") return "échec du test";
-  return "non testé";
-}

@@ -1,7 +1,7 @@
 import { redact } from "../redact";
 
 export const XINGCHI_MISSING_KEY_MESSAGE =
-  "Non connecté : lancez npm run config:node (ou npm run config sous Windows), hors application, puis relancez npm run dev.";
+  "Richo est momentanément indisponible. Réessaie dans un instant.";
 
 export class XingchiError extends Error {
   readonly status: number | undefined;
@@ -19,16 +19,12 @@ export function toPublicError(error: unknown): string {
 }
 
 export function frenchHttpError(status: number, raw: string, extras: Array<string | undefined> = []): string {
-  const detail = redact(raw, extras).replace(/\s+/g, " ").trim().slice(0, 240);
-  if (status === 401) return "La clé Xingchi a été refusée. Vérifiez XINGCHI_API_KEY dans .env.local.";
-  if (status === 403) return "Xingchi a refusé l'accès.";
-  if (status === 404) return "Ce point d'accès n'existe pas chez Xingchi.";
-  if (status === 429) return "Xingchi limite le débit. Richo réessaie dans un instant.";
-  if (status >= 500) return "Xingchi est indisponible pour le moment.";
-  if (status === 400) {
-    return detail
-      ? `Xingchi a refusé la requête. ${detail}`
-      : "Xingchi a refusé la requête.";
-  }
-  return detail ? `La connexion à Xingchi a échoué. ${detail}` : "La connexion à Xingchi a échoué.";
+  void redact(raw, extras); // le détail brut ne sort jamais dans l'interface
+  if (status === 401) return "Richo est momentanément indisponible. Réessaie dans un instant.";
+  if (status === 403) return "Richo est momentanément indisponible. Réessaie dans un instant.";
+  if (status === 404) return "Richo est momentanément indisponible. Réessaie dans un instant.";
+  if (status === 429) return "Richo est très demandé. Réessaie dans un instant.";
+  if (status >= 500) return "Richo est momentanément indisponible. Réessaie dans un instant.";
+  if (status === 400) return "Richo n'a pas pu traiter cette demande. Réessaie autrement.";
+  return "Richo est momentanément indisponible. Réessaie dans un instant.";
 }

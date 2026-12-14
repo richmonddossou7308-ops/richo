@@ -10,7 +10,7 @@ export default async function TasksPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Tâches</h1>
-      <p className="text-muted">Format cron à cinq champs, heure du serveur. Exemple : 5 7 * * * pour 7 h 05. À l&apos;heure dite, Richo prépare une conversation. Il ne l&apos;exécute que lorsque tu l&apos;ouvres.</p>
+      <p className="text-muted">À l&apos;heure choisie, Richo prépare une conversation. Il ne l&apos;exécute que lorsque tu l&apos;ouvres.</p>
       <form action={addTask} className="glass space-y-2 rounded-[24px] p-4">
         <input name="label" required placeholder="Libellé" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
         <input name="cron" required placeholder="5 7 * * *" className="h-11 w-full rounded-2xl border border-black/10 px-3" />

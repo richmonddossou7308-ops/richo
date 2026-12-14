@@ -15,7 +15,7 @@ export default async function ConnectorsPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Connecteurs</h1>
       <ul className="space-y-2">
         <li className="glass rounded-[18px] p-4 text-sm">Google connexion — {google ? "configuré pour l'inscription." : "Non connecté."}</li>
-        {names.map((name) => <li key={name} className="glass rounded-[18px] p-4 text-sm">{name} — Non connecté. Aucun jeton n&apos;est stocké.</li>)}
+        {names.map((name) => <li key={name} className="glass rounded-[18px] p-4 text-sm">{name} — pas encore connecté.</li>)}
       </ul>
       <form action={addMcpServer} className="glass space-y-2 rounded-[24px] p-4">
         <h2 className="font-medium">Serveur MCP HTTPS</h2>

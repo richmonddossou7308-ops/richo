@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   try {
     const probe = await getProbe();
     if (parsed.data.model && probe && probe.modelIds.length > 0 && !probe.modelIds.includes(parsed.data.model)) {
-      return NextResponse.json({ error: "Ce modèle n'est pas dans la liste renvoyée par Xingchi." }, { status: 400 });
+      return NextResponse.json({ error: "Ce choix n'est pas disponible." }, { status: 400 });
     }
     if (parsed.data.model && (!probe || probe.modelIds.length === 0)) {
       return NextResponse.json({ error: "Lancez Tester pour charger la liste réelle avant de choisir un modèle." }, { status: 400 });

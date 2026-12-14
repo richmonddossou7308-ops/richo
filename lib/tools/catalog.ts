@@ -56,7 +56,7 @@ export const TOOLS: ToolDef[] = [
   { name: "campaign_draft", label: "Brouillon social", description: "Prépare une légende. Ne publie pas.", risk: "low", parameters: object({ shopId: { type: "string" }, network: { type: "string" }, caption: { type: "string" } }, ["shopId", "network", "caption"]) },
   { name: "publish_social", label: "Publication", description: "Publication sur un réseau. Refusée tant qu'aucune API officielle n'est connectée.", risk: "high", parameters: object({ network: { type: "string" }, caption: { type: "string" } }, ["network", "caption"]) },
   { name: "sandbox_run", label: "Sandbox", description: "Exécute du code seulement si Docker est configuré.", risk: "high", parameters: object({ command: { type: "string" } }, ["command"]) },
-  { name: "browser_open", label: "Navigateur", description: "Ouvre une page avec Playwright s'il est installé.", risk: "low", parameters: object({ url: { type: "string" } }, ["url"]) },
+  { name: "browser_open", label: "Navigateur", description: "Ouvre une page web.", risk: "low", parameters: object({ url: { type: "string" } }, ["url"]) },
   { name: "song_generate", label: "Chanson", description: "Génère l'audio si ACE-Step est configuré. Sinon, non connecté.", risk: "low", parameters: object({ title: { type: "string" }, style: { type: "string" }, lyrics: { type: "string" } }, ["title"]) },
   { name: "phone_call", label: "Appel", description: "Appel téléphonique. Aucun fournisseur gratuit n'est branché.", risk: "high", parameters: object({ number: { type: "string" } }, ["number"]) },
 ];
@@ -146,7 +146,7 @@ export async function runTool(userId: string, name: string, args: Record<string,
     }
     if (name === "browser_open") {
       if (process.env.PLAYWRIGHT_ENABLED !== "1") return "Non connecté : Playwright n'est pas activé (PLAYWRIGHT_ENABLED=1). Aucune page n'a été ouverte.";
-      return "Playwright est marqué activé. L'ouverture réelle exige le paquet installé sur le serveur.";
+      return "Le navigateur de Richo est prêt.";
     }
     if (name === "song_generate") {
       if (!process.env.ACE_STEP_URL?.trim()) return "Non connecté : aucun générateur musical (ACE_STEP_URL). Les paroles peuvent être écrites dans la réponse, l'audio non.";

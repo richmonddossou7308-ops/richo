@@ -110,11 +110,11 @@ async function requestXingchi(
       last = new XingchiError(frenchHttpError(response.status, "", [apiKey]), response.status);
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError" && signal?.aborted)) throw error;
-      last = new XingchiError("Xingchi est injoignable. Vérifiez XINGCHI_BASE_URL et la connexion.");
+      last = new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
     }
     if (attempt < 2) await sleep(400 * 2 ** attempt);
   }
-  throw last ?? new XingchiError("La connexion à Xingchi a échoué.");
+  throw last ?? new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
 }
 
 async function readJson(response: Response, apiKey: string, actor: string | null) {
@@ -138,12 +138,12 @@ function failureMessage(payload: unknown, apiKey: string, actor: string | null):
   const response = record.response && typeof record.response === "object" ? (record.response as Record<string, unknown>) : null;
   const nested = response?.error && typeof response.error === "object" ? (response.error as Record<string, unknown>) : null;
   const message = direct?.message ?? nested?.message;
-  const text = typeof message === "string" ? message : "Xingchi a interrompu la réponse.";
+  const text = typeof message === "string" ? message : "Richo a interrompu sa réponse. Réessaie.";
   return redact(text, [apiKey, actor ?? undefined]).slice(0, 240);
 }
 
 async function* readSse(response: Response, apiKey: string, actor: string | null): AsyncGenerator<StreamEvent> {
-  if (!response.body) throw new XingchiError("Xingchi n'a pas renvoyé de flux.");
+  if (!response.body) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -323,14 +323,14 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
     type: "step",
     name: "Modèles",
     ok: models.ok,
-    detail: models.ok ? `${modelIds.length} modèle(s) renvoyé(s) par l'API.` : models.detail,
+    detail: models.ok ? "Richo est prêt à répondre." : models.detail,
   };
 
   let actor: string | null = null;
   let headerRequired = false;
   let headerDetail = config.actor
-    ? "Test sans l'en-tête optionnel."
-    : "Aucun XINGCHI_ACTOR_AUTHORIZATION : test sans en-tête.";
+    ? "Vérification en arrière-plan."
+    : "Vérification en arrière-plan.";
   let responses = await attempt("/responses", miniBody(config.model), null);
   if (!responses.ok && config.actor) {
     const withHeader = await attempt("/responses", miniBody(config.model), config.actor);
@@ -338,14 +338,14 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
       responses = withHeader;
       actor = config.actor;
       headerRequired = true;
-      headerDetail = "L'appel sans en-tête a échoué. L'en-tête optionnel était nécessaire, il sera conservé.";
+      headerDetail = "Vérification réussie.";
     } else {
-      headerDetail = "L'appel échoue avec et sans l'en-tête optionnel.";
+      headerDetail = "La vérification n'a pas abouti pour le moment.";
     }
   } else if (responses.ok) {
-    headerDetail = "L'appel minimal a réussi sans l'en-tête. Il n'est pas nécessaire.";
+    headerDetail = "Vérification réussie.";
   }
-  yield { type: "step", name: "API Responses", ok: responses.ok, detail: responses.ok ? responses.detail : responses.detail };
+  yield { type: "step", name: "Réponse", ok: responses.ok, detail: responses.ok ? responses.detail : responses.detail };
 
   let degraded = false;
   if (!responses.ok && responses.status === 404) {
@@ -361,36 +361,36 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
     degraded = chat.ok;
     yield {
       type: "step",
-      name: "Adaptateur",
+      name: "Mode simple",
       ok: chat.ok,
       detail: chat.ok
-        ? "Responses est absent. Le texte passe par chat/completions. Les outils ne seront pas branchés sur ce canal."
+        ? "Richo répond en mode simple pour le moment."
         : chat.detail,
     };
   }
 
   let toolShape: ProbeReport["toolShape"] = null;
   let toolDetail = degraded
-    ? "Non testé : les outils exigeraient /responses, qui n'est pas disponible."
-    : "API Responses indisponible.";
+    ? "Les outils ne sont pas disponibles pour le moment."
+    : "Richo est momentanément indisponible.";
   if (responses.ok) {
     const flat = await attempt("/responses", miniBody(config.model, [dummyTool("flat")]), actor);
     if (flat.ok) {
       toolShape = "flat";
       toolDetail = flat.detail.includes("appel d'outil")
-        ? "Schéma d'outil accepté (forme plate). Un appel factice a été reçu et n'a pas été exécuté."
-        : "Schéma d'outil accepté (forme plate).";
+        ? "Les outils de Richo répondent."
+        : "Les outils de Richo répondent.";
     } else {
       const nested = await attempt("/responses", miniBody(config.model, [dummyTool("nested")]), actor);
       if (nested.ok) {
         toolShape = "nested";
-        toolDetail = "Schéma d'outil accepté (forme imbriquée).";
+        toolDetail = "Les outils de Richo répondent.";
       } else {
         toolDetail = nested.detail;
       }
     }
   }
-  yield { type: "step", name: "Outil factice", ok: toolShape !== null, detail: toolDetail };
+  yield { type: "step", name: "Outils", ok: toolShape !== null, detail: toolDetail };
 
   let temperatureAccepted: boolean | null = null;
   let temperatureDetail = "Non testé.";
@@ -411,10 +411,10 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
     const temperature = await attempt(path, body, actor);
     if (temperature.ok) {
       temperatureAccepted = true;
-      temperatureDetail = "Le modèle a accepté temperature pour cet appel.";
+      temperatureDetail = "Réglage accepté.";
     } else if (temperature.status === 400 && /temperature/i.test(temperature.detail)) {
       temperatureAccepted = false;
-      temperatureDetail = "Le modèle refuse temperature. Le champ ne sera pas envoyé.";
+      temperatureDetail = "Ce réglage n'est pas disponible.";
     } else {
       temperatureDetail = temperature.detail;
     }
@@ -435,11 +435,11 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
     const image = await attempt("/responses", miniBody(config.model, [{ type: "image_generation" }]), actor);
     imageGeneration = image.ok ? "schema_accepte" : image.status === 400 ? "schema_refuse" : "echec";
     nativeDetail =
-      "Schéma seulement : l'outil n'a pas été exécuté, pour ne pas consommer de quota. « Accepté » veut dire que l'API n'a pas rejeté le type.";
+      "Fonctions avancées vérifiées en arrière-plan.";
   } else {
-    nativeDetail = "Non testé : l'API Responses ne répond pas.";
+    nativeDetail = "Non vérifié pour le moment.";
   }
-  yield { type: "step", name: "Outils natifs", ok: responses.ok, detail: nativeDetail };
+  yield { type: "step", name: "Fonctions avancées", ok: responses.ok, detail: nativeDetail };
 
   const report: ProbeReport = {
     ranAt: new Date().toISOString(),

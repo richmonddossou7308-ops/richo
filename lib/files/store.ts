@@ -2,12 +2,13 @@ import "server-only";
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { dataRoot } from "@/lib/data-root";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 
 export function uploadRoot(userId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new Error("Identifiant invalide.");
-  return path.join(process.cwd(), "data", "uploads", userId);
+  return dataRoot("uploads", userId);
 }
 
 export async function saveUpload(userId: string, fileId: string, bytes: Uint8Array) {

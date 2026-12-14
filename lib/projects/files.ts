@@ -2,10 +2,11 @@ import "server-only";
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { dataRoot } from "@/lib/data-root";
 
 export function projectRoot(userId: string, projectId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[0-9a-f-]{36}$/i.test(projectId)) throw new Error("Projet introuvable.");
-  return path.join(process.cwd(), "data", "projects", userId, projectId);
+  return dataRoot("projects", userId, projectId);
 }
 
 export function safePath(root: string, relative: string) {

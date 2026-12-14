@@ -10,17 +10,6 @@ import { cn } from "@/lib/utils";
 
 export type ShellConversation = { id: string; title: string; pinned: boolean };
 
-const later = [
-  { href: "/memory", label: "Mémoire" },
-  { href: "/skills", label: "Skills" },
-  { href: "/projets", label: "Projets" },
-  { href: "/navigateur", label: "Navigateur" },
-  { href: "/connecteurs", label: "Connecteurs" },
-  { href: "/studio", label: "Studio" },
-  { href: "/taches", label: "Tâches" },
-  { href: "/clientplus", label: "ClientPlus" },
-];
-
 export function Shell({
   name,
   conversations,
@@ -49,11 +38,6 @@ export function Shell({
         <ShellLink href="/history" active={pathname === "/history"} icon={<History size={16} />} onClick={() => setOpen(false)}>
           Historique
         </ShellLink>
-        {later.map((item) => (
-          <ShellLink key={item.href} href={item.href} active={pathname === item.href} onClick={() => setOpen(false)}>
-            <span className="flex-1">{item.label}</span>
-          </ShellLink>
-        ))}
       </nav>
       <div className="min-h-0 flex-1 space-y-1 overflow-auto">
         <p className="px-3 text-xs uppercase tracking-wide text-muted">Récentes</p>

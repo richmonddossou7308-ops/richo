@@ -10,7 +10,7 @@ export default async function ProjectsPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Projets</h1>
-      <p className="text-muted">Les sites sont des fichiers écrits par Richo. Le terminal Docker est non connecté : rien n&apos;est exécuté sur la machine.</p>
+      <p className="text-muted">Les sites créés par Richo, prêts à télécharger.</p>
       {projects.length === 0 ? <p>Aucun projet. Demande un site dans la conversation.</p> : null}
       <ul className="space-y-2">
         {projects.map((project) => (

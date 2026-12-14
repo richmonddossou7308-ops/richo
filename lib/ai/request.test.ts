@@ -46,6 +46,6 @@ describe("requêtes Xingchi", () => {
   });
 
   it("refuse une URL en clair", () => {
-    expect(() => assertXingchiUrl("http://example.com/v1")).toThrow(/HTTPS/);
+    expect(() => assertXingchiUrl("http://example.com/v1")).toThrow(/momentanément indisponible/);
   });
 });

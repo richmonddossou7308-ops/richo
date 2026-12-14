@@ -22,7 +22,7 @@ export function Splash() {
 
   if (!show) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FFFCF7]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FFFDF8]">
       <div className="orb live scale-150" />
       <span className="sr-only">Richo démarre</span>
       <div className="absolute bottom-16">

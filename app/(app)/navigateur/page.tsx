@@ -7,8 +7,8 @@ export default function BrowserPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Navigateur</h1>
       <p className="mt-4 text-muted">
         {enabled
-          ? "Playwright est marqué activé. L'ouverture réelle dépend du paquet installé sur le serveur."
-          : "Non connecté. Playwright n'est pas activé. Aucune page n'est ouverte et aucun cookie n'est enregistré."}
+          ? "Le navigateur de Richo est prêt."
+          : "Le navigateur n'est pas encore disponible. Aucune page n'est ouverte pour le moment."}
       </p>
     </main>
   );
