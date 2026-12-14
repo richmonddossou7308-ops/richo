@@ -9,12 +9,15 @@ export function Splash() {
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce || sessionStorage.getItem("richo-splash")) return;
-    setShow(true);
-    const timer = window.setTimeout(() => {
+    const open = window.setTimeout(() => setShow(true), 0);
+    const close = window.setTimeout(() => {
       sessionStorage.setItem("richo-splash", "1");
       setShow(false);
     }, 900);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(open);
+      window.clearTimeout(close);
+    };
   }, []);
 
   if (!show) return null;

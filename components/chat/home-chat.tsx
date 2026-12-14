@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { suggestions } from "@/lib/suggestions";
 import { Composer, uploadFiles, type PendingFile } from "./composer";
 
@@ -13,10 +13,7 @@ export function HomeChat({ name }: { name: string }) {
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [hello, setHello] = useState("Bonjour");
-  useEffect(() => {
-    setHello(new Date().getHours() < 18 ? "Bonjour" : "Bonsoir");
-  }, []);
+  const hello = new Date().getHours() < 18 ? "Bonjour" : "Bonsoir";
   const first = name.trim().split(" ")[0];
 
   async function pick(list: FileList) {
@@ -49,7 +46,7 @@ export function HomeChat({ name }: { name: string }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-10 pt-6 sm:pt-16">
       <div>
-        <p className="text-sm text-muted">{hello}{first ? `, ${first}` : ""}</p>
+        <p className="text-sm text-muted" suppressHydrationWarning>{hello}{first ? `, ${first}` : ""}</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Que fait-on ?</h1>
       </div>
       <Composer

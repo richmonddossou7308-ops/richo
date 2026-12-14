@@ -173,7 +173,12 @@ export async function listMessages(conversationId: string) {
       id: row.id,
       role: row.role === "assistant" ? ("assistant" as const) : ("user" as const),
       content: row.content,
-      attachments: stored.map(({ extractedText: _extracted, ...meta }) => meta),
+      attachments: stored.map((item) => ({
+        id: item.id,
+        name: item.name,
+        mime: item.mime,
+        size: item.size,
+      })),
       stored,
       usage,
       createdAt: row.createdAt,

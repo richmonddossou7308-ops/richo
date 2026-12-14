@@ -73,7 +73,10 @@ export function Thread({
   useEffect(() => {
     if (sessionStorage.getItem("richo:autostart") !== conversationId) return;
     sessionStorage.removeItem("richo:autostart");
-    void generate();
+    const timer = window.setTimeout(() => {
+      void generate();
+    }, 0);
+    return () => window.clearTimeout(timer);
     // Le démarrage automatique ne doit partir qu'une fois pour cette conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
