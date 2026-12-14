@@ -8,7 +8,7 @@ const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "Richo",
-  description: "Agent personnel. Conversation en streaming, fichiers et réglages du modèle.",
+  description: "Richo, ton agent personnel.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -11,14 +11,14 @@ export default async function SkillsPage({ searchParams }: { searchParams: Promi
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Skills</h1>
-      <p className="text-muted">{total} skill(s) indexée(s). La recherche est en plein texte. Les embeddings vectoriels ne sont pas connectés.</p>
+      <p className="text-muted">{total} savoir-faire prêt{total > 1 ? "s" : ""} pour Richo, en arrière-plan.</p>
       <div className="flex flex-wrap gap-2">
-        <form action={indexLocalSkills}><button className="btn-accent h-11 rounded-full px-4 text-sm" type="submit">Indexer le dossier skills</button></form>
+        <form action={indexLocalSkills}><button className="btn-accent h-11 rounded-full px-4 text-sm" type="submit">Préparer les savoir-faire</button></form>
       </div>
       <form action={indexGithubSkills} className="glass flex flex-wrap gap-2 rounded-[24px] p-4">
         <input name="url" placeholder="https://github.com/org/depot" className="h-11 min-w-0 flex-1 rounded-2xl border border-black/10 px-3" />
         <input name="offset" type="number" defaultValue={0} className="h-11 w-24 rounded-2xl border border-black/10 px-3" />
-        <button className="h-11 rounded-full border border-black/10 px-4 text-sm" type="submit">Importer 40</button>
+        <button className="h-11 rounded-full border border-black/10 px-4 text-sm" type="submit">Importer</button>
       </form>
       <form className="flex gap-2">
         <input name="q" defaultValue={q ?? ""} placeholder="Rechercher" className="h-11 flex-1 rounded-full border border-black/10 px-4" />

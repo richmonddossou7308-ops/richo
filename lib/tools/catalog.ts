@@ -141,21 +141,21 @@ export async function runTool(userId: string, name: string, args: Record<string,
     }
     if (name === "publish_social") return "Non connecté : aucune API officielle de réseau social n'est branchée. Le brouillon reste en attente.";
     if (name === "sandbox_run") {
-      if (process.env.SANDBOX_DOCKER !== "1") return "Non connecté : le sandbox Docker n'est pas activé (SANDBOX_DOCKER=1). Le code n'a pas été exécuté sur la machine.";
+      if (process.env.SANDBOX_DOCKER !== "1") return "L'exécution de code n'est pas disponible pour le moment. Rien n'a été exécuté.";
       return "Docker est marqué activé, mais l'exécution distante n'est pas lancée dans ce processus tant que le démon n'a pas répondu.";
     }
     if (name === "browser_open") {
-      if (process.env.PLAYWRIGHT_ENABLED !== "1") return "Non connecté : Playwright n'est pas activé (PLAYWRIGHT_ENABLED=1). Aucune page n'a été ouverte.";
+      if (process.env.PLAYWRIGHT_ENABLED !== "1") return "Le navigateur de Richo n'est pas disponible pour le moment. Aucune page n'a été ouverte.";
       return "Le navigateur de Richo est prêt.";
     }
     if (name === "song_generate") {
-      if (!process.env.ACE_STEP_URL?.trim()) return "Non connecté : aucun générateur musical (ACE_STEP_URL). Les paroles peuvent être écrites dans la réponse, l'audio non.";
-      return "ACE-Step est configuré, mais cet appel n'a pas encore reçu de fichier audio du serveur.";
+      if (!process.env.ACE_STEP_URL?.trim()) return "La génération audio n'est pas disponible pour le moment. Les paroles peuvent être écrites dans la réponse.";
+      return "Aucun fichier audio n'a été reçu pour le moment.";
     }
     if (name === "phone_call") return "Non connecté : il n'existe pas de fournisseur d'appel téléphonique gratuit branché. Aucun appel n'a été passé.";
-    return "Outil inconnu.";
-  } catch (error) {
-    return error instanceof Error ? error.message : "L'outil a échoué.";
+    return "Cette action n'est pas disponible.";
+  } catch {
+    return "Cette action n'a pas abouti. Réessaie autrement.";
   }
 }
 

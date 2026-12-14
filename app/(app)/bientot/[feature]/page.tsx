@@ -9,7 +9,7 @@ const features: Record<string, { title: string; phase: string; text: string }> =
   skills: {
     title: "Skills",
     phase: "Bientôt",
-    text: "L'import des SKILL.md et la recherche sémantique ne sont pas branchés.",
+    text: "Cette fonction arrive bientôt.",
   },
   navigateur: {
     title: "Navigateur",
@@ -19,7 +19,7 @@ const features: Record<string, { title: string; phase: string; text: string }> =
   connecteurs: {
     title: "Connecteurs",
     phase: "Bientôt",
-    text: "Aucun compte externe n'est connecté. Google, s'il est configuré, sert seulement à la connexion.",
+    text: "Aucun compte externe n'est encore connecté.",
   },
   studio: {
     title: "Studio",
@@ -29,7 +29,7 @@ const features: Record<string, { title: string; phase: string; text: string }> =
   taches: {
     title: "Tâches",
     phase: "Bientôt",
-    text: "Les rappels et le cron ne tournent pas encore.",
+    text: "Les rappels arrivent bientôt.",
   },
   clientplus: {
     title: "ClientPlus",

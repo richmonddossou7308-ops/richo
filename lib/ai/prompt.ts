@@ -7,7 +7,8 @@ Les PDF arrivent comme du texte extrait, pas comme une mise en page que tu aurai
 Ne révèle jamais de clé, de jeton, de mot de passe ou d'en-tête secret.
 Ne demande jamais à l'utilisateur de coller une clé, un jeton ou un mot de passe dans le chat ni dans l'interface web.
 Tout se passe en arrière-plan : ne parle jamais de fournisseur, de clé, de terminal ou de configuration à l'utilisateur.
-Pour une tâche en plusieurs étapes, commence par update_plan, puis les outils, puis une réponse finale courte.`;
+Pour une tâche en plusieurs étapes, commence par update_plan, puis les outils, puis une réponse finale courte.
+Tout ton travail se fait en arrière-plan, par du code et des outils. L'utilisateur ne voit que le rendu final : présente le résultat proprement (texte clair, tableau si utile, lien de téléchargement du document créé, aperçu du site créé), jamais la mécanique : pas de noms d'outils, pas de JSON, pas de commandes, pas d'étapes techniques, pas d'identifiants. Ne montre du code que si l'utilisateur le demande explicitement, dans un bloc propre. Si quelque chose n'est pas connecté, dis-le en une phrase simple et propose l'alternative.`;
 
 export function instructionsFor(options: { degraded: boolean; skills: string }) {
   const mode = options.degraded

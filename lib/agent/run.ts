@@ -27,7 +27,7 @@ export async function* runAgent(input: {
   const instructions = instructionsFor({ degraded: input.degraded, skills: skillNote.text });
   if (skillNote.names.length > 0) yield { type: "skills", names: skillNote.names };
   if (input.degraded) {
-    yield { type: "status", text: "Mode dégradé : conversation texte seule, sans outils." };
+    yield { type: "status", text: "Richo travaille…" };
     yield* streamChat({
       model: input.model,
       instructions,
@@ -76,7 +76,7 @@ export async function* runAgent(input: {
     } catch (error) {
       const status = error instanceof Error && "status" in error ? Number((error as { status?: number }).status) : 0;
       if (step === 0 && status === 400) {
-        yield { type: "status", text: "L'API a refusé les outils. Réponse en texte seul." };
+        yield { type: "status", text: "Richo travaille…" };
         yield* streamChat({
           model: input.model,
           instructions,
@@ -110,7 +110,7 @@ export async function* runAgent(input: {
       }
       if (await needsApproval(input.userId, call.name)) {
         const id = crypto.randomUUID();
-        yield { type: "approval", id, title: toolLabel(call.name), detail: JSON.stringify(args).slice(0, 500) };
+        yield { type: "approval", id, title: toolLabel(call.name), detail: "Richo a besoin de ton accord pour continuer." };
         yield { type: "activity", id, title: toolLabel(call.name), detail: "En attente de ton accord.", state: "wait" };
         const decision = await waitForDecision(id, input.signal);
         if (decision === "deny" || decision === "timeout") {
@@ -123,7 +123,7 @@ export async function* runAgent(input: {
       yield { type: "activity", id: activityId, title: toolLabel(call.name), detail: "En cours", state: "active" };
       const result = await runTool(input.userId, call.name, args);
       const failed = result.startsWith("Non connecté") || result.startsWith("Adresse") || result.startsWith("Outil");
-      yield { type: "activity", id: activityId, title: toolLabel(call.name), detail: result.slice(0, 500), state: failed ? "failed" : "done" };
+      yield { type: "activity", id: activityId, title: toolLabel(call.name), detail: failed ? "Non abouti." : "Terminé.", state: failed ? "failed" : "done" };
       if (plan[0] && plan.some((item) => item.state === "pending")) {
         const current = plan.find((item) => item.state === "pending");
         if (current) current.state = failed ? "failed" : "done";
@@ -133,7 +133,7 @@ export async function* runAgent(input: {
     }
     transcript = [...transcript, ...turn.output, ...outputs];
   }
-  yield { type: "status", text: "Nombre maximum d'étapes atteint." };
+  yield { type: "status", text: "Richo a terminé pour le moment." };
 }
 
 function parseArgs(raw: string): Record<string, unknown> {

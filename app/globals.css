@@ -180,3 +180,32 @@ main.halo::after { z-index: -1; pointer-events: none; }
   0%, 100% { transform: translate(0, 0); opacity: 0.9; }
   50% { transform: translate(2.5px, 1.5px); opacity: 0.55; }
 }
+
+/* Rendu final : progression discrète et cartes de résultat */
+.skeleton { display: grid; gap: 8px; padding: 6px 0; }
+.skeleton span { display: block; height: 14px; border-radius: 99px;
+  background: linear-gradient(90deg, #F6EBD9, #FFFDF8, #F6EBD9); background-size: 200% 100%;
+  animation: skeleton-shine 1.6s ease-in-out infinite; }
+.skeleton span:nth-child(1) { width: 72%; }
+.skeleton span:nth-child(2) { width: 88%; animation-delay: .15s; }
+.skeleton span:nth-child(3) { width: 54%; animation-delay: .3s; }
+@keyframes skeleton-shine { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.markdown .result-card { display: flex; align-items: center; gap: 12px; margin: 10px 0;
+  padding: 14px 16px; border-radius: 20px; text-decoration: none; color: inherit;
+  background: rgba(255,255,255,.72); border: 1px solid #F0E4CF;
+  box-shadow: 0 10px 30px rgba(168,132,79,.10); transition: transform .25s ease, box-shadow .25s ease; }
+.markdown .result-card:hover { transform: translateY(-1px); box-shadow: 0 14px 36px rgba(168,132,79,.16); }
+.markdown .result-card small { display: block; color: var(--muted, #8A7A63); }
+.result-card-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: linear-gradient(135deg, #E9D9B8, #D8BE8E); color: #5C4A2E; font-weight: 600; }
+.markdown .result-preview { display: block; margin: 10px 0; }
+.markdown .result-preview iframe { width: 100%; height: 340px; border: 1px solid #F0E4CF;
+  border-radius: 20px; background: #fff; }
+.markdown .table-wrap { overflow-x: auto; margin: 10px 0; border-radius: 16px; border: 1px solid #F0E4CF; }
+.markdown table { width: 100%; border-collapse: collapse; font-size: .95em; }
+.markdown th, .markdown td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #F6EBD9; }
+.markdown th { background: #FAF3E7; font-weight: 600; }
+.code-block { position: relative; }
+.code-copy { position: absolute; top: 8px; right: 8px; z-index: 1; font-size: 12px;
+  padding: 5px 12px; border-radius: 99px; background: rgba(255,255,255,.85);
+  border: 1px solid #F0E4CF; }

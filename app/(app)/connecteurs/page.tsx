@@ -14,17 +14,17 @@ export default async function ConnectorsPage() {
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Connecteurs</h1>
       <ul className="space-y-2">
-        <li className="glass rounded-[18px] p-4 text-sm">Google connexion — {google ? "configuré pour l'inscription." : "Non connecté."}</li>
+        <li className="glass rounded-[18px] p-4 text-sm">Google — {google ? "prêt pour la connexion." : "pas encore connecté."}</li>
         {names.map((name) => <li key={name} className="glass rounded-[18px] p-4 text-sm">{name} — pas encore connecté.</li>)}
       </ul>
       <form action={addMcpServer} className="glass space-y-2 rounded-[24px] p-4">
-        <h2 className="font-medium">Serveur MCP HTTPS</h2>
+        <h2 className="font-medium">Ajouter un service</h2>
         <input name="name" placeholder="Nom" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
-        <input name="url" required placeholder="https://exemple.com/mcp" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
+        <input name="url" required placeholder="Lien du service" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
         <button className="btn-accent h-11 rounded-full px-4 text-sm" type="submit">Enregistrer</button>
       </form>
       <ul className="space-y-2 text-sm">
-        {servers.map((server) => <li key={server.id}>{server.name} — {server.url}</li>)}
+        {servers.map((server) => <li key={server.id}>{server.name} — enregistré</li>)}
       </ul>
     </main>
   );

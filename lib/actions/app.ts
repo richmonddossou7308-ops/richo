@@ -108,9 +108,12 @@ export async function moveOrder(formData: FormData) {
 
 export async function addTask(formData: FormData) {
   const user = await requireUser();
+  const [hour = "7", minute = "0"] = String(formData.get("heure") ?? "07:00").split(":");
+  const frequence = String(formData.get("frequence") ?? "quotidien");
+  const dow = frequence === "semaine" ? "1-5" : frequence === "hebdomadaire" ? "1" : "*";
   await addJob(user.id, {
     label: String(formData.get("label") ?? ""),
-    cron: String(formData.get("cron") ?? ""),
+    cron: `${Number(minute) || 0} ${Number(hour) || 0} * * ${dow}`,
     instruction: String(formData.get("instruction") ?? ""),
   });
   revalidatePath("/taches");

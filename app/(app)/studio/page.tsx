@@ -8,9 +8,9 @@ export default function StudioPage() {
     <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Studio</h1>
       <p className="text-muted">
-        {audio ? "ACE-Step est configuré." : "Audio : Non connecté. Aucun fichier MP3 n'est inventé. Richo peut écrire les paroles."}
+        {audio ? "Richo peut composer ta chanson." : "Richo peut écrire les paroles. L'audio arrive bientôt."}
       </p>
-      <p className="text-sm text-muted">Vidéo, voix et appel téléphonique : Non connecté.</p>
+      <p className="text-sm text-muted">Vidéo, voix et appels arrivent bientôt.</p>
       <form action={askLyrics} className="glass space-y-2 rounded-[24px] p-4">
         <input name="theme" required placeholder="Thème" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
         <input name="style" placeholder="Style, par exemple afrobeats" className="h-11 w-full rounded-2xl border border-black/10 px-3" />
