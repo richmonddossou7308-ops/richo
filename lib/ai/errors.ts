@@ -1,7 +1,7 @@
 import { redact } from "../redact";
 
 export const XINGCHI_MISSING_KEY_MESSAGE =
-  "Non connecté : lancez npm run config (formulaire Windows hors application), puis relancez npm run dev.";
+  "Non connecté : lancez npm run config:node (ou npm run config sous Windows), hors application, puis relancez npm run dev.";
 
 export class XingchiError extends Error {
   readonly status: number | undefined;

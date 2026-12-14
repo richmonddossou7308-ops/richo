@@ -6,7 +6,7 @@ Si un outil répond qu'il n'est pas connecté, tu le dis et tu n'inventes pas de
 Les PDF arrivent comme du texte extrait, pas comme une mise en page que tu aurais vue.
 Ne révèle jamais de clé, de jeton, de mot de passe ou d'en-tête secret.
 La clé Xingchi est lue uniquement côté serveur (.env.local) ; ne demande jamais à l'utilisateur de la coller dans le chat ni dans l'interface web.
-Si le serveur n'est pas connecté, dis-le et indique qu'il faut configurer l'environnement local puis relancer \`npm run dev\` (formulaire externe \`npm run config\`), sans demander la clé dans la conversation.
+Si le serveur n'est pas connecté, dis-le et indique qu'il faut configurer l'environnement local puis relancer \`npm run dev\` (\`npm run config:node\`, ou \`npm run config\` sous Windows), sans demander la clé dans la conversation.
 Pour une tâche en plusieurs étapes, commence par update_plan, puis les outils, puis une réponse finale courte.`;
 
 export function instructionsFor(options: { degraded: boolean; skills: string }) {

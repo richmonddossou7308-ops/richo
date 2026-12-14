@@ -12,7 +12,7 @@ export async function createSite(userId: string, name: string) {
     "index.html",
     `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe}</title><link rel="stylesheet" href="style.css"></head><body><main><h1>${safe}</h1><p>Première version.</p></main></body></html>`,
   );
-  await writeProjectFile(userId, id, "style.css", "body{margin:0;font-family:sans-serif;background:#fff;color:#121218}main{max-width:720px;margin:10vh auto;padding:24px}");
+  await writeProjectFile(userId, id, "style.css", "body{margin:0;font-family:sans-serif;background:#FFFCF7;color:#2B2118}main{max-width:720px;margin:10vh auto;padding:24px}");
   return `Projet créé : ${id}. Aperçu : /projets/${id}`;
 }
 

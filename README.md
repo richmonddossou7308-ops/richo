@@ -12,13 +12,13 @@ Ce qui reste « Non connecté » tant que la variable n'est pas remplie : audio 
 npm install
 ```
 
-**Clé API (local uniquement, jamais dans le chat)** — formulaire Windows :
+**Clé API (local uniquement, jamais dans le chat)** — multiplateforme (Windows, macOS, Linux), saisie masquée :
 
 ```bash
-npm run config
+npm run config:node
 ```
 
-Équivalent : `powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/configurer-env.ps1`
+Sous Windows, le formulaire graphique reste disponible : `npm run config`. Aperçu sans écriture : `npm run config:node -- --dry-run`.
 
 Le script écrit `.env.local` sur cette machine (déjà dans `.gitignore`). Vous pouvez aussi copier `.env.example` vers `.env.local` à la main.
 
@@ -47,6 +47,7 @@ Ouvrez http://localhost:3000, créez un compte, puis Réglages → Tester.
 
 ```bash
 npm run dev
+npm run config:node
 npm run typecheck
 npm test
 npm run lint
