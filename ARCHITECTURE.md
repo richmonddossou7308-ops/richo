@@ -32,6 +32,10 @@ La température n'est envoyée que si une sonde a prouvé que le modèle l'accep
 
 L'interface `streamChat` est le point d'entrée. Un autre fournisseur pourra l'implémenter plus tard sans réécrire l'écran de conversation. Rien d'autre n'est branché dans cette phase.
 
-## Ce qui n'est pas dans cette phase
+## Agent
 
-Boucle agent, plan de tâches, recherche web, sandbox, documents bureautiques, navigateur, MCP, voix, vidéo, chansons, ClientPlus. Les entrées de menu correspondantes mènent à une page qui le dit.
+`lib/agent/run.ts` boucle sur `completeTurn` (`POST /responses` avec outils). Si l'API refuse les outils ou si la sonde est en mode dégradé, Richo répond en texte et le dit. Les actions à risque élevé attendent `POST /api/approvals`.
+
+Les skills du dossier `skills/` sont indexées par utilisateur et choisies par recherche plein texte, trois à six au plus dans le prompt. Les embeddings ne sont pas branchés.
+
+Les sites sont des fichiers dans `data/projects`. L'aperçu et le ZIP lisent ces fichiers. Docker, Playwright, l'audio et les réseaux sociaux restent éteints tant que leur variable d'environnement n'est pas posée.

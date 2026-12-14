@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { PlanStep } from "@/lib/agent/events";
 import type { AttachmentMeta, ChatMessageView, TokenUsage } from "@/lib/ai/types";
 import { Composer, uploadFiles, type PendingFile } from "./composer";
 import { Markdown } from "./markdown";
@@ -24,12 +25,16 @@ export function Thread({
   const [error, setError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanStep[]>([]);
+  const [cards, setCards] = useState<Array<{ id: string; title: string; detail: string; state: string }>>([]);
+  const [skills, setSkills] = useState<string[]>([]);
+  const [approval, setApproval] = useState<{ id: string; title: string; detail: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, status]);
+  }, [messages, status, cards, plan]);
 
   async function generate() {
     const controller = new AbortController();
@@ -57,6 +62,16 @@ export function Thread({
           setMessages((current) => current.map((message) => message.id === "pending" ? { ...message, usage: event.usage } : message));
         }
         if (event.type === "error") setError(event.message);
+        if (event.type === "plan") setPlan(event.steps);
+        if (event.type === "skills") setSkills(event.names);
+        if (event.type === "approval") setApproval({ id: event.id, title: event.title, detail: event.detail });
+        if (event.type === "activity") {
+          setCards((current) => {
+            const next = current.filter((card) => card.id !== event.id);
+            return [...next, { id: event.id, title: event.title, detail: event.detail, state: event.state }];
+          });
+          if (event.state !== "wait") setApproval(null);
+        }
       });
     } catch (caught) {
       if (!controller.signal.aborted) {
@@ -111,6 +126,30 @@ export function Thread({
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-4 pb-4">
       <h1 className="truncate py-4 text-lg font-medium">{title}</h1>
+      {skills.length > 0 ? <p className="mb-3 text-sm text-muted">Skills : {skills.join(", ")}</p> : null}
+      {plan.length > 0 ? (
+        <ol className="mb-4 space-y-1 text-sm">
+          {plan.map((step) => <li key={step.id}>{step.state === "done" ? "✓" : step.state === "failed" ? "!" : "•"} {step.title}</li>)}
+        </ol>
+      ) : null}
+      {cards.length > 0 ? (
+        <ul className="mb-4 space-y-2">
+          {cards.map((card) => (
+            <li key={card.id} className="glass rounded-[20px] px-4 py-3 text-sm">
+              <strong>{card.title}</strong>
+              <span className="ml-2 text-muted">{card.state === "active" ? "en cours" : card.state === "wait" ? "en attente de toi" : card.state === "failed" ? "non abouti" : "terminé"}</span>
+              <p className="mt-1 whitespace-pre-wrap text-muted">{card.detail}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {approval ? (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <button type="button" className="btn-accent h-10 rounded-full px-4 text-sm" onClick={() => void fetch("/api/approvals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: approval.id, decision: "allow" }) })}>Autoriser</button>
+          <button type="button" className="h-10 rounded-full border border-black/10 px-4 text-sm" onClick={() => void fetch("/api/approvals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: approval.id, decision: "always" }) })}>Toujours</button>
+          <button type="button" className="h-10 rounded-full border border-black/10 px-4 text-sm" onClick={() => void fetch("/api/approvals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: approval.id, decision: "deny" }) })}>Refuser</button>
+        </div>
+      ) : null}
       <div ref={scroller} className="min-h-0 flex-1 space-y-6 overflow-auto pb-4">
         {messages.map((message) => (
           <Message key={message.id} message={message} live={streaming && message.id === "pending"} status={message.id === "pending" ? status : null} />

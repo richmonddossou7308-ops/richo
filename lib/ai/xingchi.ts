@@ -16,8 +16,11 @@ import {
   interpretPayload,
   parseModelIds,
   parseSseBlock,
+  readOutputItems,
   readOutputText,
+  readToolCalls,
   suggestModels,
+  type ToolCall,
 } from "./sse";
 import type { ModelMessage, ProbeReport, ReasoningEffort, StreamEvent } from "./types";
 
@@ -165,6 +168,48 @@ async function* readSse(response: Response, apiKey: string, actor: string | null
       if (event) yield event;
     }
   }
+}
+
+export async function completeTurn(input: {
+  model: string;
+  instructions: string;
+  input: unknown[];
+  tools: unknown[];
+  maxOutputTokens: number;
+  reasoningEffort: StreamInput["reasoningEffort"];
+  temperature: number | null;
+  sendTemperature: boolean;
+  headerRequired: boolean;
+  signal?: AbortSignal;
+}): Promise<{ text: string; calls: ToolCall[]; output: unknown[]; usage: StreamEvent | null }> {
+  const config = runtimeConfig();
+  if (!config.keyConfigured) {
+    throw new XingchiError("Non connecté : ajoutez XINGCHI_API_KEY dans .env.local, puis relancez le serveur.");
+  }
+  const actor = input.headerRequired ? config.actor : null;
+  const body: Record<string, unknown> = {
+    model: input.model,
+    instructions: input.instructions,
+    input: input.input,
+    stream: false,
+    max_output_tokens: input.maxOutputTokens,
+    reasoning: { effort: input.reasoningEffort },
+  };
+  if (input.tools.length > 0) body.tools = input.tools;
+  if (input.sendTemperature && typeof input.temperature === "number") body.temperature = input.temperature;
+  const response = await requestXingchi(joinUrl(config.baseUrl, "/responses"), config.apiKey, body, actor, input.signal);
+  if (!response.ok) {
+    const raw = await response.text();
+    throw new XingchiError(frenchHttpError(response.status, raw, [config.apiKey, actor ?? undefined]), response.status);
+  }
+  const payload = await readJson(response, config.apiKey, actor);
+  const usageEvent = interpretPayload({ type: "response.completed", response: payload });
+  return {
+    text: readOutputText(payload),
+    calls: readToolCalls(payload),
+    output: readOutputItems(payload),
+    usage: usageEvent?.type === "usage" ? usageEvent : null,
+  };
 }
 
 async function* streamVia(kind: "responses" | "chat", input: StreamInput): AsyncGenerator<StreamEvent> {

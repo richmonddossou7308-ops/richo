@@ -92,6 +92,28 @@ export function readOutputText(payload: unknown): string {
   return chunks.join("");
 }
 
+export type ToolCall = { callId: string; name: string; arguments: string };
+
+export function readToolCalls(payload: unknown): ToolCall[] {
+  const record = asRecord(payload);
+  const output = record && Array.isArray(record.output) ? record.output : [];
+  const calls: ToolCall[] = [];
+  for (const item of output) {
+    const row = asRecord(item);
+    if (!row || (row.type !== "function_call" && row.type !== "tool_call")) continue;
+    const name = typeof row.name === "string" ? row.name : "";
+    const callId = typeof row.call_id === "string" ? row.call_id : typeof row.id === "string" ? row.id : name;
+    const args = typeof row.arguments === "string" ? row.arguments : JSON.stringify(row.arguments ?? {});
+    if (name) calls.push({ callId, name, arguments: args });
+  }
+  return calls;
+}
+
+export function readOutputItems(payload: unknown): unknown[] {
+  const record = asRecord(payload);
+  return record && Array.isArray(record.output) ? record.output : [];
+}
+
 export function hasFunctionCall(payload: unknown): boolean {
   const record = asRecord(payload);
   const output = record && Array.isArray(record.output) ? record.output : [];

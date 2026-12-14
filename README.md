@@ -1,8 +1,10 @@
 # Richo
 
-Agent personnel. Cette version est la **phase 1** : compte, conversation en streaming avec Xingchi, fichiers, historique et réglages du modèle.
+Agent personnel. Le socle, l'agent, les skills, les documents, les projets, ClientPlus et les écrans de connexion sont en place.
 
-Les capacités suivantes ne sont pas simulées : recherche, code, documents bureautiques, navigateur, voix, chansons, ClientPlus. Le menu le dit.
+Ce qui agit vraiment : conversation, plan, recherche DuckDuckGo ou SearXNG, lecture d'URL publique, mémoire, documents, sites statiques, skills du dossier `skills/`, boutique, prospects et commandes.
+
+Ce qui reste « Non connecté » tant que la variable n'est pas remplie : audio (`ACE_STEP_URL`), Docker (`SANDBOX_DOCKER=1`), Playwright (`PLAYWRIGHT_ENABLED=1`), réseaux sociaux, paiement, appels téléphoniques.
 
 ## Installation
 

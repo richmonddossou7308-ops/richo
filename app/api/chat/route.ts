@@ -1,8 +1,10 @@
 import { toPublicError, XingchiError } from "@/lib/ai/errors";
-import { RICHO_INSTRUCTIONS, publicXingchiConfig, streamChat } from "@/lib/ai/xingchi";
+import { publicXingchiConfig } from "@/lib/ai/xingchi";
+import { runAgent } from "@/lib/agent/run";
+import type { FeedEvent } from "@/lib/agent/events";
 import { toModelMessages } from "@/lib/ai/context";
 import { assertEffort } from "@/lib/ai/request";
-import type { ChatWireEvent, ProbeReport, TokenUsage } from "@/lib/ai/types";
+import type { ProbeReport, TokenUsage } from "@/lib/ai/types";
 import { addMessage, getConversation, getProbe, getSettings, lastMessageRole, listMessages, saveProbe } from "@/lib/db/repo";
 import { logServerError } from "@/lib/log";
 import { rateLimit } from "@/lib/rate-limit";
@@ -90,22 +92,23 @@ export async function POST(request: Request) {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: ChatWireEvent) => {
+      const send = (event: FeedEvent) => {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       };
       try {
         send({ type: "status", text: "Richo écrit…" });
-        for await (const event of streamChat({
+        for await (const event of runAgent({
+          userId: user.id,
           model,
-          instructions: RICHO_INSTRUCTIONS,
-          messages,
-          maxOutputTokens: Math.min(16_000, Math.max(256, settings.maxOutputTokens || 4096)),
-          reasoningEffort: effort,
+          effort,
           temperature: Number.isFinite(temperature) ? temperature : null,
           sendTemperature,
-          degraded: probe?.degraded === true,
           headerRequired: probe?.headerRequired === true,
+          degraded: probe?.degraded === true,
+          toolShape: probe?.toolShape ?? "flat",
+          messages,
           signal: upstream.signal,
+          maxSteps: Math.min(50, Math.max(1, Number(process.env.AGENT_MAX_STEPS ?? 50) || 50)),
         })) {
           if (upstream.signal.aborted) break;
           if (event.type === "degraded") {

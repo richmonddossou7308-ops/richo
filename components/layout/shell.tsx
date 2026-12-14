@@ -11,13 +11,14 @@ import { cn } from "@/lib/utils";
 export type ShellConversation = { id: string; title: string; pinned: boolean };
 
 const later = [
-  { href: "/bientot/memoire", label: "Mémoire", phase: "Phase 2" },
-  { href: "/bientot/skills", label: "Skills", phase: "Phase 3" },
-  { href: "/bientot/navigateur", label: "Navigateur", phase: "Phase 5" },
-  { href: "/bientot/connecteurs", label: "Connecteurs", phase: "Phase 5" },
-  { href: "/bientot/studio", label: "Studio", phase: "Phase 6" },
-  { href: "/bientot/taches", label: "Tâches", phase: "Phase 6" },
-  { href: "/bientot/clientplus", label: "ClientPlus", phase: "Phase 7" },
+  { href: "/memory", label: "Mémoire" },
+  { href: "/skills", label: "Skills" },
+  { href: "/projets", label: "Projets" },
+  { href: "/navigateur", label: "Navigateur" },
+  { href: "/connecteurs", label: "Connecteurs" },
+  { href: "/studio", label: "Studio" },
+  { href: "/taches", label: "Tâches" },
+  { href: "/clientplus", label: "ClientPlus" },
 ];
 
 export function Shell({
@@ -51,7 +52,6 @@ export function Shell({
         {later.map((item) => (
           <ShellLink key={item.href} href={item.href} active={pathname === item.href} onClick={() => setOpen(false)}>
             <span className="flex-1">{item.label}</span>
-            <span className="text-[11px] text-muted">{item.phase}</span>
           </ShellLink>
         ))}
       </nav>

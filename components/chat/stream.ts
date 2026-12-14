@@ -1,8 +1,8 @@
-import type { ChatWireEvent } from "@/lib/ai/types";
+import type { FeedEvent } from "@/lib/agent/events";
 
 export async function readChatStream(
   response: Response,
-  onEvent: (event: ChatWireEvent) => void,
+  onEvent: (event: FeedEvent) => void,
 ) {
   if (!response.ok || !response.body) {
     const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -22,7 +22,7 @@ export async function readChatStream(
       if (!line) continue;
       const payload = line.slice(5).trim();
       if (!payload) continue;
-      onEvent(JSON.parse(payload) as ChatWireEvent);
+      onEvent(JSON.parse(payload) as FeedEvent);
     }
   }
 }
