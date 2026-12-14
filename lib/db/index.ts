@@ -32,7 +32,12 @@ async function open(): Promise<AppDatabase> {
 
 async function openLocal(): Promise<AppDatabase> {
   const { PGlite } = await import("@electric-sql/pglite");
-  const dir = path.join(process.cwd(), "data", "pglite");
+  // Sur Vercel, le système de fichiers du projet est en lecture seule :
+  // seule /tmp est inscriptible (base de test temporaire, DATABASE_URL
+  // reste la voie durable en production).
+  const dir = process.env.VERCEL
+    ? path.join("/tmp", "richo-pglite")
+    : path.join(process.cwd(), "data", "pglite");
   fs.mkdirSync(dir, { recursive: true });
   const client = new PGlite(dir);
   return drizzlePglite(client, { schema });
