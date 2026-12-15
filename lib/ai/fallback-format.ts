@@ -40,22 +40,60 @@ export function toChatTools(tools: unknown[]): unknown[] {
   return out;
 }
 
+/**
+ * Signature de raisonnement Gemini 3 (endpoint OpenAI-compatible) :
+ * elle arrive sur l'appel d'outil, en frère de `function`, dans
+ * `extra_content.google.thought_signature`, et doit être réémise telle
+ * quelle sur le même appel rejoué avec les résultats d'outils, sinon
+ * HTTP 400 « Function call is missing a thought_signature ».
+ * On conserve l'objet `extra_content` entier, opaque, jamais affiché.
+ */
+export function extraContentOf(call: Record<string, unknown> | null): Record<string, unknown> | null {
+  const extra = call ? asRecord(call.extra_content) : null;
+  const google = extra ? asRecord(extra.google) : null;
+  const signature = google?.thought_signature;
+  if (!extra || typeof signature !== "string" || !signature) return null;
+  return JSON.parse(JSON.stringify(extra)) as Record<string, unknown>;
+}
+
+/** Même extraction depuis un item de transcription interne. */
+function transcriptExtraContent(record: Record<string, unknown>): Record<string, unknown> | null {
+  const direct = extraContentOf(record);
+  if (direct) return direct;
+  const signature = record.thought_signature;
+  if (typeof signature === "string" && signature) {
+    return { google: { thought_signature: signature } };
+  }
+  return null;
+}
+
 /** Convertit la transcription interne (format Responses) en messages Chat Completions. */
 export function transcriptToChatMessages(instructions: string, transcript: unknown[]): unknown[] {
   const messages: unknown[] = [{ role: "system", content: instructions }];
-  for (const item of transcript) {
-    const record = asRecord(item);
+  for (let index = 0; index < transcript.length; index += 1) {
+    const record = asRecord(transcript[index]);
     if (!record) continue;
     if (record.type === "function_call" || record.type === "tool_call") {
-      const name = typeof record.name === "string" ? record.name : "";
-      if (!name) continue;
-      const callId = typeof record.call_id === "string" ? record.call_id : typeof record.id === "string" ? record.id : name;
-      const args = typeof record.arguments === "string" ? record.arguments : JSON.stringify(record.arguments ?? {});
-      messages.push({
-        role: "assistant",
-        content: null,
-        tool_calls: [{ id: callId, type: "function", function: { name, arguments: args } }],
-      });
+      // Appels consécutifs = un seul tour assistant (appels parallèles) :
+      // un seul message assistant, signature sur l'appel qui la portait.
+      const toolCalls: unknown[] = [];
+      let cursor = index;
+      while (cursor < transcript.length) {
+        const item = asRecord(transcript[cursor]);
+        if (!item || (item.type !== "function_call" && item.type !== "tool_call")) break;
+        const name = typeof item.name === "string" ? item.name : "";
+        if (name) {
+          const callId = typeof item.call_id === "string" ? item.call_id : typeof item.id === "string" ? item.id : name;
+          const args = typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {});
+          const toolCall: Record<string, unknown> = { id: callId, type: "function", function: { name, arguments: args } };
+          const extra = transcriptExtraContent(item);
+          if (extra) toolCall.extra_content = extra;
+          toolCalls.push(toolCall);
+        }
+        cursor += 1;
+      }
+      index = cursor - 1;
+      if (toolCalls.length > 0) messages.push({ role: "assistant", content: null, tool_calls: toolCalls });
       continue;
     }
     if (record.type === "function_call_output") {
@@ -114,27 +152,78 @@ export type FallbackTurn = {
   usage: StreamEvent | null;
 };
 
+type AssembledCall = { callId: string; name: string; arguments: string; extraContent: Record<string, unknown> | null };
+
+function toTurnParts(assembled: AssembledCall[]): { calls: ToolCall[]; output: unknown[] } {
+  const calls: ToolCall[] = [];
+  const output: unknown[] = [];
+  for (const call of assembled) {
+    if (!call.name) continue;
+    const callId = call.callId || `call_${calls.length + 1}`;
+    // La signature reste dans la transcription interne (output), jamais
+    // dans `calls`, qui alimente l'activité visible.
+    calls.push({ callId, name: call.name, arguments: call.arguments });
+    const item: Record<string, unknown> = { type: "function_call", call_id: callId, name: call.name, arguments: call.arguments };
+    if (call.extraContent) item.extra_content = call.extraContent;
+    output.push(item);
+  }
+  return { calls, output };
+}
+
+/**
+ * Assemble les appels d'outils d'un flux Chat Completions : les deltas
+ * arrivent par `index`, les arguments par fragments, et la signature
+ * Gemini peut n'apparaître que sur un delta de continuation, parfois
+ * sans id ni nom. On la capture dès qu'elle passe, par index.
+ */
+export function assembleStreamedToolCalls(deltas: unknown[]): { calls: ToolCall[]; output: unknown[] } {
+  const byIndex = new Map<number, AssembledCall>();
+  const order: number[] = [];
+  let fallbackIndex = 0;
+  for (const rawDelta of deltas) {
+    const delta = asRecord(rawDelta);
+    const rawCalls = delta && Array.isArray(delta.tool_calls) ? delta.tool_calls : [];
+    for (const raw of rawCalls) {
+      const call = asRecord(raw);
+      if (!call) continue;
+      const index = typeof call.index === "number" ? call.index : fallbackIndex;
+      fallbackIndex = Math.max(fallbackIndex, index + 1);
+      let assembled = byIndex.get(index);
+      if (!assembled) {
+        assembled = { callId: "", name: "", arguments: "", extraContent: null };
+        byIndex.set(index, assembled);
+        order.push(index);
+      }
+      if (typeof call.id === "string" && call.id) assembled.callId = call.id;
+      const fn = asRecord(call.function);
+      if (typeof fn?.name === "string" && fn.name) assembled.name = fn.name;
+      if (typeof fn?.arguments === "string") assembled.arguments += fn.arguments;
+      const extra = extraContentOf(call);
+      if (extra) assembled.extraContent = extra;
+    }
+  }
+  return toTurnParts(order.map((index) => byIndex.get(index) as AssembledCall));
+}
+
 /** Traduit une réponse Chat Completions en tour interne (texte + appels d'outils). */
 export function parseChatTurn(payload: unknown): FallbackTurn {
   const record = asRecord(payload);
   const choices = record && Array.isArray(record.choices) ? record.choices : [];
   const choice = asRecord(choices[0]);
   const message = choice ? asRecord(choice.message) : null;
-  const text = typeof message?.content === "string" ? message.content : "";
-  const calls: ToolCall[] = [];
+  const delta = choice ? asRecord(choice.delta) : null;
+  const text =
+    typeof message?.content === "string" ? message.content : typeof delta?.content === "string" ? delta.content : "";
   const output: unknown[] = [];
   if (text) output.push({ type: "message", role: "assistant", content: [{ type: "output_text", text }] });
-  const rawCalls = message && Array.isArray(message.tool_calls) ? message.tool_calls : [];
-  for (const raw of rawCalls) {
-    const call = asRecord(raw);
-    const fn = call ? asRecord(call.function) : null;
-    const name = typeof fn?.name === "string" ? fn.name : "";
-    if (!name) continue;
-    const callId = typeof call?.id === "string" && call.id ? call.id : `call_${calls.length + 1}`;
-    const args = typeof fn?.arguments === "string" ? fn.arguments : JSON.stringify(fn?.arguments ?? {});
-    calls.push({ callId, name, arguments: args });
-    output.push({ type: "function_call", call_id: callId, name, arguments: args });
-  }
+  const rawCalls =
+    message && Array.isArray(message.tool_calls)
+      ? message.tool_calls
+      : delta && Array.isArray(delta.tool_calls)
+        ? delta.tool_calls
+        : [];
+  const { calls, output: callOutput } = assembleStreamedToolCalls([{ tool_calls: rawCalls }]);
+  output.push(...callOutput);
   const usageRecord = record ? asRecord(record.usage) : null;
   let usage: StreamEvent | null = null;
   if (usageRecord) {

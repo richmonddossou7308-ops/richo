@@ -3,9 +3,16 @@ import "server-only";
 import { frenchHttpError, XingchiError } from "./errors";
 import { assertXingchiUrl, joinUrl } from "./request";
 import { parseSseBlock } from "./sse";
-import { messagesToChat, parseChatTurn, toChatTools, transcriptToChatMessages, type FallbackTurn } from "./fallback-format";
+import {
+  assembleStreamedToolCalls,
+  messagesToChat,
+  parseChatTurn,
+  toChatTools,
+  transcriptToChatMessages,
+  type FallbackTurn,
+} from "./fallback-format";
 
-export { parseChatTurn, sanitizeSchema, toChatTools, transcriptToChatMessages } from "./fallback-format";
+export { assembleStreamedToolCalls, parseChatTurn, sanitizeSchema, toChatTools, transcriptToChatMessages } from "./fallback-format";
 import type { ModelMessage, StreamEvent } from "./types";
 
 /**
@@ -129,6 +136,10 @@ export async function* streamFallback(input: {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  // Flux texte seul (aucun outil déclaré) : on capture quand même les
+  // éventuels deltas d'appels d'outils, signature comprise, pour ne
+  // jamais la perdre si ce flux devient un jour un flux à outils.
+  const toolDeltas: unknown[] = [];
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -148,12 +159,18 @@ export async function* streamFallback(input: {
       const choices = record && Array.isArray(record.choices) ? record.choices : [];
       const choice = asRecord(choices[0]);
       const delta = choice ? asRecord(choice.delta) : null;
+      if (delta && Array.isArray(delta.tool_calls)) toolDeltas.push(delta);
       if (delta && typeof delta.content === "string" && delta.content) {
         yield { type: "text", delta: delta.content };
       }
       const turn = parseChatTurn({ choices: [], usage: record?.usage });
       if (turn.usage) yield turn.usage;
     }
+  }
+  const assembled = assembleStreamedToolCalls(toolDeltas);
+  if (assembled.calls.length > 0) {
+    // Diagnostic serveur uniquement, jamais la signature ni le contenu.
+    console.error(`[secours] flux texte: ${assembled.calls.length} appel(s) d'outil inattendu(s), non exécuté(s).`);
   }
 }
 
