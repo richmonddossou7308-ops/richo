@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttachmentMeta, ChatMessageView } from "@/lib/ai/types";
 import { Composer, uploadFiles, type PendingFile } from "./composer";
 import { Markdown } from "./markdown";
+import { mergeServerMessages } from "@/lib/chat/merge";
 import { readChatStream } from "./stream";
 
 export function Thread({
@@ -26,6 +27,19 @@ export function Thread({
   const [status, setStatus] = useState<string | null>(null);
   const [approval, setApproval] = useState<{ id: string; title: string; detail: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const streamingRef = useRef(false);
+  const lastServerSignature = useRef(JSON.stringify(initialMessages.map((m) => m.id)));
+
+  // Le serveur renvoie l'historique complet après chaque échange
+  // (router.refresh) : on le fusionne au lieu de l'ignorer, sinon les
+  // réponses déjà affichées disparaissent à l'envoi suivant.
+  useEffect(() => {
+    const signature = JSON.stringify(initialMessages.map((m) => m.id));
+    if (signature === lastServerSignature.current) return;
+    lastServerSignature.current = signature;
+    if (streamingRef.current) return;
+    setMessages((current) => mergeServerMessages(current, initialMessages));
+  }, [initialMessages]);
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -36,11 +50,13 @@ export function Thread({
     const controller = new AbortController();
     abort.current = controller;
     setStreaming(true);
+    streamingRef.current = true;
+    const pendingId = `pending-${crypto.randomUUID()}`;
     setError(null);
     setStatus("Richo travaille…");
     setMessages((current) => [
       ...current,
-      { id: "pending", role: "assistant", content: "", attachments: [], usage: null, createdAt: new Date().toISOString() },
+      { id: pendingId, role: "assistant", content: "", attachments: [], usage: null, createdAt: new Date().toISOString() },
     ]);
     try {
       const response = await fetch("/api/chat", {
@@ -52,7 +68,7 @@ export function Thread({
       await readChatStream(response, (event) => {
         if (event.type === "status") setStatus("Richo travaille…");
         if (event.type === "text") {
-          setMessages((current) => current.map((message) => message.id === "pending" ? { ...message, content: message.content + event.delta } : message));
+          setMessages((current) => current.map((message) => message.id === pendingId ? { ...message, content: message.content + event.delta } : message));
         }
         if (event.type === "error") setError(event.message);
         if (event.type === "approval") setApproval({ id: event.id, title: event.title, detail: event.detail });
@@ -63,7 +79,31 @@ export function Thread({
         setError(caught instanceof Error ? caught.message : "La réponse s'est interrompue.");
       }
     } finally {
+      // Historique complet depuis le serveur : source de vérité, aucun
+      // échange perdu ni dupliqué. En cas d'échec réseau, on garde
+      // l'affichage local en renommant le placeholder en message local.
+      try {
+        const history = await fetch(`/api/conversations/${conversationId}/messages`);
+        if (history.ok) {
+          const data = (await history.json()) as { messages?: ChatMessageView[] };
+          if (Array.isArray(data.messages)) {
+            lastServerSignature.current = JSON.stringify(data.messages.map((m) => m.id));
+            setMessages((current) => mergeServerMessages(current, data.messages as ChatMessageView[]));
+          }
+        } else {
+          throw new Error("history");
+        }
+      } catch {
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === pendingId && message.content.trim()
+              ? { ...message, id: `local-${crypto.randomUUID()}` }
+              : message,
+          ).filter((message) => message.id !== pendingId || message.content.trim()),
+        );
+      }
       setStreaming(false);
+      streamingRef.current = false;
       setStatus(null);
       abort.current = null;
       router.refresh();
@@ -97,8 +137,8 @@ export function Thread({
     }
     const attachments: AttachmentMeta[] = files.map((file) => ({ id: file.id, name: file.name, mime: file.mime, size: file.size }));
     setMessages((current) => [
-      ...current.filter((message) => message.id !== "pending"),
-      { id: crypto.randomUUID(), role: "user", content, attachments, usage: null, createdAt: new Date().toISOString() },
+      ...current.filter((message) => !(message.id.startsWith("pending-") && !message.content.trim())),
+      { id: `local-${crypto.randomUUID()}`, role: "user", content, attachments, usage: null, createdAt: new Date().toISOString() },
     ]);
     setValue("");
     setFiles([]);
@@ -124,7 +164,7 @@ export function Thread({
       ) : null}
       <div ref={scroller} className="min-h-0 flex-1 space-y-6 overflow-auto pb-4">
         {messages.map((message) => (
-          <Message key={message.id} message={message} live={streaming && message.id === "pending"} status={message.id === "pending" ? status : null} />
+          <Message key={message.id} message={message} live={streaming && message.id.startsWith("pending-")} status={message.id.startsWith("pending-") ? status : null} />
         ))}
       </div>
       {waiting ? (
