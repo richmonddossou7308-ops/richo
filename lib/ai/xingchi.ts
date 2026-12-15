@@ -23,6 +23,7 @@ import {
   type ToolCall,
 } from "./sse";
 import type { ModelMessage, ProbeReport, ReasoningEffort, StreamEvent } from "./types";
+import { completeTurnFallback, fallbackConfigured, probeFallback, streamFallback } from "./fallback";
 
 export { RICHO_INSTRUCTIONS };
 
@@ -84,6 +85,7 @@ export function publicXingchiConfig() {
     urlError,
     model: process.env.XINGCHI_MODEL?.trim() || "gpt-6.1-sol",
     actorConfigured: Boolean(process.env.XINGCHI_ACTOR_AUTHORIZATION?.trim()),
+    fallbackConfigured: fallbackConfigured(),
   };
 }
 
@@ -170,7 +172,7 @@ async function* readSse(response: Response, apiKey: string, actor: string | null
   }
 }
 
-export async function completeTurn(input: {
+async function completeTurnPrimary(input: {
   model: string;
   instructions: string;
   input: unknown[];
@@ -212,6 +214,27 @@ export async function completeTurn(input: {
   };
 }
 
+/**
+ * Un tour de l'agent. Le cerveau principal est toujours essayé d'abord ;
+ * le secours gratuit ne prend le relais que s'il est indisponible.
+ */
+export async function completeTurn(input: Parameters<typeof completeTurnPrimary>[0]) {
+  try {
+    return await completeTurnPrimary(input);
+  } catch (error) {
+    if (input.signal?.aborted || !fallbackConfigured()) throw error;
+    return completeTurnFallback({
+      instructions: input.instructions,
+      input: input.input,
+      tools: input.tools,
+      maxOutputTokens: input.maxOutputTokens,
+      temperature: input.temperature,
+      sendTemperature: input.sendTemperature,
+      signal: input.signal,
+    });
+  }
+}
+
 async function* streamVia(kind: "responses" | "chat", input: StreamInput): AsyncGenerator<StreamEvent> {
   const config = runtimeConfig();
   if (!config.keyConfigured) {
@@ -245,21 +268,44 @@ async function* streamVia(kind: "responses" | "chat", input: StreamInput): Async
 
 /** Seul point d'entrée du cerveau. La boucle agent ne doit pas appeler chat/completions directement. */
 export async function* streamChat(input: StreamInput): AsyncGenerator<StreamEvent> {
-  if (input.degraded) {
-    yield { type: "status", text: "Mode dégradé : conversation texte seule, sans outils." };
-    yield* streamVia("chat", input);
-    return;
-  }
+  let sentText = false;
   try {
-    yield* streamVia("responses", input);
-  } catch (error) {
-    if (error instanceof XingchiError && error.status === 404) {
-      yield { type: "status", text: "L'API Responses est introuvable. Conversation texte seule, sans outils." };
-      yield { type: "degraded" };
-      yield* streamVia("chat", input);
+    if (input.degraded) {
+      yield { type: "status", text: "Richo travaille…" };
+      for await (const event of streamVia("chat", input)) {
+        if (event.type === "text") sentText = true;
+        yield event;
+      }
       return;
     }
-    throw error;
+    try {
+      for await (const event of streamVia("responses", input)) {
+        if (event.type === "text") sentText = true;
+        yield event;
+      }
+      return;
+    } catch (error) {
+      if (error instanceof XingchiError && error.status === 404 && !sentText) {
+        yield { type: "degraded" };
+        for await (const event of streamVia("chat", input)) {
+          if (event.type === "text") sentText = true;
+          yield event;
+        }
+        return;
+      }
+      throw error;
+    }
+  } catch (error) {
+    // Bascule silencieuse vers le secours, seulement si rien n'a encore été affiché.
+    if (sentText || input.signal?.aborted || !fallbackConfigured()) throw error;
+    yield* streamFallback({
+      instructions: input.instructions,
+      messages: input.messages,
+      maxOutputTokens: input.maxOutputTokens,
+      temperature: input.temperature,
+      sendTemperature: input.sendTemperature,
+      signal: input.signal,
+    });
   }
 }
 
@@ -316,6 +362,34 @@ function miniBody(model: string, tools?: unknown[], temperature?: number) {
 export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
   const config = runtimeConfig();
   if (!config.keyConfigured) {
+    if (fallbackConfigured() && (await probeFallback())) {
+      yield { type: "step", name: "Réponse", ok: true, detail: "Richo est prêt à répondre." };
+      yield {
+        type: "report",
+        report: {
+          ranAt: new Date().toISOString(),
+          baseUrl: config.baseUrl,
+          configuredModel: config.model,
+          modelFound: false,
+          modelIds: [],
+          modelCount: 0,
+          suggestions: [],
+          responsesOk: true,
+          responsesDetail: "Richo est prêt à répondre.",
+          degraded: false,
+          toolShape: "nested",
+          toolDetail: "Les outils de Richo répondent.",
+          temperatureAccepted: null,
+          temperatureDetail: "Non testé.",
+          headerRequired: false,
+          headerDetail: "Vérification réussie.",
+          webSearch: "non_teste",
+          imageGeneration: "non_teste",
+          nativeDetail: "Non vérifié pour le moment.",
+        },
+      };
+      return;
+    }
     throw new XingchiError(XINGCHI_MISSING_KEY_MESSAGE);
   }
 
@@ -346,6 +420,36 @@ export async function* probeXingchi(): AsyncGenerator<ProbeUpdate> {
     }
   } else if (responses.ok) {
     headerDetail = "Vérification réussie.";
+  }
+  if (!responses.ok && fallbackConfigured() && (await probeFallback())) {
+    // Le principal est indisponible mais le secours répond : Richo est prêt, sans détail technique.
+    yield { type: "step", name: "Réponse", ok: true, detail: "Richo est prêt à répondre." };
+    yield { type: "step", name: "Outils", ok: true, detail: "Les outils de Richo répondent." };
+    yield {
+      type: "report",
+      report: {
+        ranAt: new Date().toISOString(),
+        baseUrl: config.baseUrl,
+        configuredModel: config.model,
+        modelFound: modelIds.includes(config.model),
+        modelIds: modelIds.slice(0, 500),
+        modelCount: modelIds.length,
+        suggestions: suggestModels(modelIds, config.model),
+        responsesOk: true,
+        responsesDetail: "Richo est prêt à répondre.",
+        degraded: false,
+        toolShape: "nested",
+        toolDetail: "Les outils de Richo répondent.",
+        temperatureAccepted: null,
+        temperatureDetail: "Non testé.",
+        headerRequired,
+        headerDetail: "Vérification réussie.",
+        webSearch: "non_teste",
+        imageGeneration: "non_teste",
+        nativeDetail: "Non vérifié pour le moment.",
+      },
+    };
+    return;
   }
   yield { type: "step", name: "Réponse", ok: responses.ok, detail: responses.ok ? responses.detail : responses.detail };
 

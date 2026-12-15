@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   const settings = await getSettings(user.id);
   const probe = await getProbe();
   const config = publicXingchiConfig();
-  if (!config.keyConfigured) {
+  if (!config.keyConfigured && !config.fallbackConfigured) {
     return Response.json(
       { error: XINGCHI_MISSING_KEY_MESSAGE },
       { status: 503 },
