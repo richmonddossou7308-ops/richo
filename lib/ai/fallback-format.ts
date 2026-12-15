@@ -68,7 +68,11 @@ function transcriptExtraContent(record: Record<string, unknown>): Record<string,
 }
 
 /** Convertit la transcription interne (format Responses) en messages Chat Completions. */
-export function transcriptToChatMessages(instructions: string, transcript: unknown[]): unknown[] {
+export function transcriptToChatMessages(
+  instructions: string,
+  transcript: unknown[],
+  options?: { includeExtraContent?: boolean },
+): unknown[] {
   const messages: unknown[] = [{ role: "system", content: instructions }];
   for (let index = 0; index < transcript.length; index += 1) {
     const record = asRecord(transcript[index]);
@@ -86,7 +90,10 @@ export function transcriptToChatMessages(instructions: string, transcript: unkno
           const callId = typeof item.call_id === "string" ? item.call_id : typeof item.id === "string" ? item.id : name;
           const args = typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {});
           const toolCall: Record<string, unknown> = { id: callId, type: "function", function: { name, arguments: args } };
-          const extra = transcriptExtraContent(item);
+          // Signature réémise telle quelle vers le fournisseur qui l'exige ;
+          // retirée seulement quand un autre maillon de la chaîne prend le
+          // relais, car elle ne lui est pas destinée.
+          const extra = options?.includeExtraContent === false ? null : transcriptExtraContent(item);
           if (extra) toolCall.extra_content = extra;
           toolCalls.push(toolCall);
         }

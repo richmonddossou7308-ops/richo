@@ -16,36 +16,100 @@ export { assembleStreamedToolCalls, parseChatTurn, sanitizeSchema, toChatTools, 
 import type { ModelMessage, StreamEvent } from "./types";
 
 /**
- * Cerveau de secours, entièrement en arrière-plan.
+ * Cerveaux de secours en chaîne, entièrement en arrière-plan :
+ * principal → secours 1 (RICHO_FALLBACK_*) → secours 2 (RICHO_FALLBACK2_*).
  * Client générique compatible OpenAI (Chat Completions + outils + streaming) :
- * le fournisseur se change par variables d'environnement, sans toucher au code.
- * Valeurs par défaut : palier gratuit Gemini (clé créée dans Google AI Studio).
- * Aucun nom de fournisseur ni de modèle ne sort jamais dans l'interface.
+ * les fournisseurs se changent par variables d'environnement, sans toucher au code.
+ * Défauts : secours 1 = palier gratuit Gemini (clé Google AI Studio),
+ * secours 2 = OpenRouter, modèle gratuit avec outils vérifié au catalogue
+ * officiel le 15 déc. 2026 (z-ai/glm-5.3:free, prix 0, tools supportés).
+ * Un maillon ne prend le relais que si le précédent échoue avant tout
+ * texte affiché. Aucun nom de fournisseur ni de modèle dans l'interface.
  */
 
-const DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
-const DEFAULT_MODEL = "gemini-3.1-flash-lite";
+const SLOTS = [
+  {
+    prefix: "RICHO_FALLBACK",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    defaultModel: "gemini-3.1-flash-lite",
+  },
+  {
+    prefix: "RICHO_FALLBACK2",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
+    defaultModel: "z-ai/glm-5.3:free",
+  },
+] as const;
 
-export type FallbackConfig = { apiKey: string; baseUrl: string; model: string };
+export type FallbackConfig = { apiKey: string; baseUrl: string; model: string; slot: number };
 
-export function fallbackConfig(): FallbackConfig | null {
-  const apiKey = process.env.RICHO_FALLBACK_API_KEY?.trim() ?? "";
+function slotConfig(slot: (typeof SLOTS)[number], index: number): FallbackConfig | null {
+  const apiKey = process.env[`${slot.prefix}_API_KEY`]?.trim() ?? "";
   if (!apiKey) return null;
   let baseUrl: string;
   try {
-    baseUrl = assertXingchiUrl(process.env.RICHO_FALLBACK_BASE_URL?.trim() || DEFAULT_BASE_URL);
+    baseUrl = assertXingchiUrl(process.env[`${slot.prefix}_BASE_URL`]?.trim() || slot.defaultBaseUrl);
   } catch {
     return null;
   }
   return {
     apiKey,
     baseUrl,
-    model: process.env.RICHO_FALLBACK_MODEL?.trim() || DEFAULT_MODEL,
+    model: process.env[`${slot.prefix}_MODEL`]?.trim() || slot.defaultModel,
+    slot: index + 1,
   };
 }
 
+/** Maillons configurés, dans l'ordre de la chaîne. */
+export function fallbackConfigs(): FallbackConfig[] {
+  return SLOTS.map(slotConfig).filter((config): config is FallbackConfig => config !== null);
+}
+
+export function fallbackConfig(): FallbackConfig | null {
+  return fallbackConfigs()[0] ?? null;
+}
+
 export function fallbackConfigured(): boolean {
-  return fallbackConfig() !== null;
+  return fallbackConfigs().length > 0;
+}
+
+function isOpenRouter(config: FallbackConfig): boolean {
+  try {
+    return new URL(config.baseUrl).hostname === "openrouter.ai";
+  } catch {
+    return false;
+  }
+}
+
+/** La signature Gemini ne se réémet que vers l'endpoint qui l'exige. */
+function wantsExtraContent(config: FallbackConfig): boolean {
+  try {
+    return new URL(config.baseUrl).hostname.endsWith("googleapis.com");
+  } catch {
+    return false;
+  }
+}
+
+function fallbackHeaders(config: FallbackConfig): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${config.apiKey}`,
+  };
+  if (isOpenRouter(config)) {
+    // En-têtes d'attribution optionnels recommandés par OpenRouter.
+    headers["HTTP-Referer"] = "https://richo-one.vercel.app";
+    headers["X-Title"] = "Richo";
+  }
+  return headers;
+}
+
+/** Réglages propres à un maillon, ajoutés au corps en arrière-plan. */
+function tuneBody(config: FallbackConfig, body: Record<string, unknown>): Record<string, unknown> {
+  if (isOpenRouter(config)) {
+    // Raisonnement court et jamais affiché : évite qu'il consomme toute
+    // la réponse sur les modèles gratuits à raisonnement obligatoire.
+    body.reasoning = { effort: "low", exclude: true };
+  }
+  return body;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -64,14 +128,14 @@ async function requestFallback(
     try {
       const response = await fetch(joinUrl(config.baseUrl, "/chat/completions"), {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+        headers: fallbackHeaders(config),
         body: JSON.stringify(body),
         signal: composed,
       });
       if (response.ok) return response;
       const raw = await response.text().catch(() => "");
       // Diagnostic serveur uniquement, jamais dans l'interface, clé jamais journalisée.
-      console.error(`[secours] HTTP ${response.status}: ${raw.replaceAll(config.apiKey, "[masqué]").slice(0, 300)}`);
+      console.error(`[secours${config.slot}] HTTP ${response.status}: ${raw.replaceAll(config.apiKey, "[masqué]").slice(0, 300)}`);
       last = new XingchiError(frenchHttpError(response.status, raw, [config.apiKey]), response.status);
       if (response.status < 500) throw last; // 4xx (quota, clé…) : pas de réessai aveugle
     } catch (error) {
@@ -84,8 +148,7 @@ async function requestFallback(
   throw last ?? new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
 }
 
-/** Un tour complet avec outils, via le secours. Même contrat que le cerveau principal. */
-export async function completeTurnFallback(input: {
+type TurnInput = {
   instructions: string;
   input: unknown[];
   tools: unknown[];
@@ -93,13 +156,15 @@ export async function completeTurnFallback(input: {
   temperature: number | null;
   sendTemperature: boolean;
   signal?: AbortSignal;
-}): Promise<FallbackTurn> {
-  const config = fallbackConfig();
-  if (!config) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+};
+
+async function completeTurnWith(config: FallbackConfig, input: TurnInput): Promise<FallbackTurn> {
   const tools = toChatTools(input.tools);
   const body: Record<string, unknown> = {
     model: config.model,
-    messages: transcriptToChatMessages(input.instructions, input.input),
+    messages: transcriptToChatMessages(input.instructions, input.input, {
+      includeExtraContent: wantsExtraContent(config),
+    }),
     stream: false,
     max_tokens: input.maxOutputTokens,
   };
@@ -108,22 +173,49 @@ export async function completeTurnFallback(input: {
     body.tool_choice = "auto";
   }
   if (input.sendTemperature && typeof input.temperature === "number") body.temperature = input.temperature;
-  const response = await requestFallback(config, body, input.signal);
+  const response = await requestFallback(config, tuneBody(config, body), input.signal);
   const payload = (await response.json().catch(() => null)) as unknown;
+  // OpenRouter peut renvoyer HTTP 200 avec une erreur dans le corps.
+  const record = asRecord(payload);
+  const embedded = record ? asRecord(record.error) : null;
+  if (embedded) {
+    const status = typeof embedded.code === "number" ? embedded.code : 502;
+    console.error(`[secours${config.slot}] erreur embarquée HTTP ${status}`);
+    throw new XingchiError(frenchHttpError(status, "", [config.apiKey]), status);
+  }
   return parseChatTurn(payload);
 }
 
-/** Réponse en flux via le secours (texte seul, comme le mode simple). */
-export async function* streamFallback(input: {
+/**
+ * Un tour complet avec outils, via la chaîne de secours.
+ * Même contrat que le cerveau principal : chaque maillon n'est essayé
+ * que si le précédent a échoué, et le premier qui répond gagne.
+ */
+export async function completeTurnFallback(input: TurnInput): Promise<FallbackTurn> {
+  const configs = fallbackConfigs();
+  if (configs.length === 0) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+  let last: unknown = null;
+  for (const config of configs) {
+    try {
+      return await completeTurnWith(config, input);
+    } catch (error) {
+      if (input.signal?.aborted) throw error;
+      last = error;
+    }
+  }
+  throw last instanceof Error ? last : new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+}
+
+type StreamInputFallback = {
   instructions: string;
   messages: ModelMessage[];
   maxOutputTokens: number;
   temperature: number | null;
   sendTemperature: boolean;
   signal?: AbortSignal;
-}): AsyncGenerator<StreamEvent> {
-  const config = fallbackConfig();
-  if (!config) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+};
+
+async function* streamWith(config: FallbackConfig, input: StreamInputFallback): AsyncGenerator<StreamEvent> {
   const body: Record<string, unknown> = {
     model: config.model,
     messages: messagesToChat(input.instructions, input.messages),
@@ -131,7 +223,7 @@ export async function* streamFallback(input: {
     max_tokens: input.maxOutputTokens,
   };
   if (input.sendTemperature && typeof input.temperature === "number") body.temperature = input.temperature;
-  const response = await requestFallback(config, body, input.signal);
+  const response = await requestFallback(config, tuneBody(config, body), input.signal);
   if (!response.body) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -156,6 +248,11 @@ export async function* streamFallback(input: {
         continue;
       }
       const record = asRecord(payload);
+      const embedded = record ? asRecord(record.error) : null;
+      if (embedded) {
+        const status = typeof embedded.code === "number" ? embedded.code : 502;
+        throw new XingchiError(frenchHttpError(status, "", [config.apiKey]), status);
+      }
       const choices = record && Array.isArray(record.choices) ? record.choices : [];
       const choice = asRecord(choices[0]);
       const delta = choice ? asRecord(choice.delta) : null;
@@ -170,24 +267,49 @@ export async function* streamFallback(input: {
   const assembled = assembleStreamedToolCalls(toolDeltas);
   if (assembled.calls.length > 0) {
     // Diagnostic serveur uniquement, jamais la signature ni le contenu.
-    console.error(`[secours] flux texte: ${assembled.calls.length} appel(s) d'outil inattendu(s), non exécuté(s).`);
+    console.error(`[secours${config.slot}] flux texte: ${assembled.calls.length} appel(s) d'outil inattendu(s), non exécuté(s).`);
   }
 }
 
-/** Vérifie en arrière-plan que le secours répond. Aucun détail ne sort. */
-export async function probeFallback(): Promise<boolean> {
-  const config = fallbackConfig();
-  if (!config) return false;
-  try {
-    const response = await requestFallback(config, {
-      model: config.model,
-      messages: [{ role: "user", content: "Réponds uniquement : ok" }],
-      stream: false,
-      max_tokens: 16,
-    });
-    const payload = (await response.json().catch(() => null)) as unknown;
-    return parseChatTurn(payload).text.trim().length > 0;
-  } catch {
-    return false;
+/**
+ * Réponse en flux via la chaîne de secours (texte seul, mode simple).
+ * Bascule au maillon suivant seulement si aucun texte n'a été affiché.
+ */
+export async function* streamFallback(input: StreamInputFallback): AsyncGenerator<StreamEvent> {
+  const configs = fallbackConfigs();
+  if (configs.length === 0) throw new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+  let last: unknown = null;
+  for (const config of configs) {
+    let sentText = false;
+    try {
+      for await (const event of streamWith(config, input)) {
+        if (event.type === "text") sentText = true;
+        yield event;
+      }
+      return;
+    } catch (error) {
+      if (sentText || input.signal?.aborted) throw error;
+      last = error;
+    }
   }
+  throw last instanceof Error ? last : new XingchiError("Richo est momentanément indisponible. Réessaie dans un instant.");
+}
+
+/** Vérifie en arrière-plan qu'au moins un maillon répond. Aucun détail ne sort. */
+export async function probeFallback(): Promise<boolean> {
+  for (const config of fallbackConfigs()) {
+    try {
+      const response = await requestFallback(config, tuneBody(config, {
+        model: config.model,
+        messages: [{ role: "user", content: "Réponds uniquement : ok" }],
+        stream: false,
+        max_tokens: 16,
+      }));
+      const payload = (await response.json().catch(() => null)) as unknown;
+      if (parseChatTurn(payload).text.trim().length > 0) return true;
+    } catch {
+      // Maillon suivant.
+    }
+  }
+  return false;
 }
